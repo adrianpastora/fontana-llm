@@ -8,3 +8,5 @@ respx==0.21.1
 testcontainers[postgres]==4.8.2
 # Official SDK used as a compatibility oracle for /v1/responses and /v1/models
 openai>=2.0
+# Official TypeSafe SDK (docs.typesafe.ai/sdk/python), compatibility oracle for /typesafe
+typesafe-sdk==0.7.6
