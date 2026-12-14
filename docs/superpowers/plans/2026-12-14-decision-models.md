@@ -77,7 +77,7 @@ docs/DECISIONS.md                        Tarea 17
 
 ## Fase 1: pasarela (adaptadores, catálogo, `/typesafe/v1/*`, asistente)
 
-### Tarea 1: formato TypeSafe y `schema.py`
+### Task 1: formato TypeSafe y `schema.py`
 
 **Archivos:**
 - Crear: `backend/tests/fixtures/typesafe/openapi-2026-12-14.json`, `backend/tests/fixtures/typesafe/examples/*.json`
@@ -122,7 +122,7 @@ def test_is_normalizable():
 - [ ] **Paso 5:** vuelve a ejecutarlo. Esperado: PASS.
 - [ ] **Paso 6: Commit.** `git commit -m "feat(decisions): TypeSafe wire schema + saved OpenAPI fixture"`
 
-### Tarea 2: catálogo de decisiones
+### Task 2: catálogo de decisiones
 
 **Archivos:**
 - Modificar: `backend/app/providers/catalog.py`, `backend/app/repositories/user_provider_repo.py` (`_catalog_info`), `scripts/check_catalog.py`
@@ -174,7 +174,7 @@ def test_catalog_version_bumped(): assert CATALOG_VERSION == "2026-12-14"
 - [ ] **Paso 4:** ejecuta `tests/test_provider_catalog.py` y `tests/test_config_repo.py`. Esperado: PASS (comprueba que `sync_catalog` crea las filas nuevas).
 - [ ] **Paso 5: Commit.** `git commit -m "feat(catalog): decision providers, kinds, paid, budget units"`
 
-### Tarea 3: migración 0023 (cuotas por tipo, presupuesto y reserva de sombra)
+### Task 3: migración 0023 (cuotas por tipo, presupuesto y reserva de sombra)
 
 **Archivos:**
 - Crear: `backend/alembic/versions/0023_decision_quotas.py`, `backend/app/repositories/budget_repo.py`
@@ -227,7 +227,7 @@ async def test_old_chat_callers_unchanged(...): # try_reserve sin kind == compor
 - [ ] **Paso 4:** ejecuta toda la suite: `python -m pytest -q`. Esperado: todo pasa (el chat no cambia).
 - [ ] **Paso 5: Commit.** `git commit -m "feat(db): per-kind quotas, atomic daily budget, shadow reservation (0023)"`
 
-### Tarea 4: credenciales extra e interfaz `decide()`
+### Task 4: credenciales extra e interfaz `decide()`
 
 **Archivos:**
 - Modificar: `backend/app/providers/base.py`, `backend/app/repositories/user_provider_repo.py`, `backend/app/repositories/config_repo.py`, `backend/app/orchestrator.py:324-328`, `backend/app/routers/me_providers.py`
@@ -264,7 +264,7 @@ def test_base_provider_accepts_extra(): GroqProvider(api_key="k", extra={"a":"b"
 - [ ] **Paso 4:** ejecuta `python -m pytest -q`. Esperado: todo pasa.
 - [ ] **Paso 5: Commit.** `git commit -m "feat(providers): encrypted extra credentials + decide() interface"`
 
-### Tarea 5: adaptadores de decisión
+### Task 5: adaptadores de decisión
 
 **Archivos:**
 - Crear: `backend/app/providers/cloudflare_provider.py`, `liquid_provider.py`, `perplexity_provider.py` y `typesafe_provider.py`
@@ -311,7 +311,7 @@ def test_decision_providers_not_in_chat_registry():
 - [ ] **Paso 5:** vuelve a ejecutarlo. Esperado: PASS.
 - [ ] **Paso 6: Commit.** `git commit -m "feat(providers): decision adapters for Cloudflare, Liquid, Perplexity, TypeSafe, OpenRouter"`
 
-### Tarea 6: huella y capacidades
+### Task 6: huella y capacidades
 
 **Archivos:**
 - Crear: `backend/app/decisions/fingerprint.py`, `backend/app/decisions/capabilities.py`
@@ -344,7 +344,7 @@ def test_supports_assets(): con assets y images=False → False
 - [ ] **Paso 4:** vuelve a ejecutarlos. Esperado: PASS.
 - [ ] **Paso 5: Commit.** `git commit -m "feat(decisions): question fingerprint + capability matrix"`
 
-### Tarea 7: router y `/typesafe/v1/*` (pasarela sin conversión)
+### Task 7: router y `/typesafe/v1/*` (pasarela sin conversión)
 
 **Archivos:**
 - Crear: `backend/app/decisions/router_core.py`, `backend/app/routers/decisions.py`, `backend/tests/decision_fakes.py`
@@ -423,7 +423,7 @@ async def test_models_lists_user_routes()
 - [ ] **Paso 5: Test de compatibilidad.** Si en la Tarea 1 se añadió el SDK, crea `tests/test_decision_compat_sdk.py`: el cliente del SDK con `base_url=<asgi>/typesafe`, contra `FakeDecisionProvider`, comprueba que la petición, la respuesta tipada y la excepción de 503 se parsean. Si no hay SDK, valida las respuestas del endpoint contra los esquemas del OpenAPI guardado.
 - [ ] **Paso 6: Commit.** `git commit -m "feat(decisions): /typesafe/v1/systemone gateway with quotas, budget and usage"`
 
-### Tarea 8: prueba real, asistente de alta y filtro de la pestaña Proveedores
+### Task 8: prueba real, asistente de alta y filtro de la pestaña Proveedores
 
 **Archivos:**
 - Crear: `backend/app/routers/decisions_admin.py` (solo la prueba en esta tarea), `scripts/check_decision_providers.py`
@@ -467,7 +467,7 @@ async def test_catalog_endpoint_exposes_kinds(client, auth_headers):
 
 ## Fase 2: cola, worker, sombra y muestras
 
-### Tarea 9: migración 0024 (ajustes, preguntas, muestras y cola) y registro de preguntas
+### Task 9: migración 0024 (ajustes, preguntas, muestras y cola) y registro de preguntas
 
 **Archivos:**
 - Crear: `backend/alembic/versions/0024_decision_queue.py`, `backend/app/decisions/settings_repo.py`, `backend/app/decisions/questions_repo.py`
@@ -523,7 +523,7 @@ async def test_endpoint_registers_questions(client, ...): tras POST, decision_qu
 - [ ] **Paso 4:** ejecuta la suite entera. Esperado: PASS.
 - [ ] **Paso 5: Commit.** `git commit -m "feat(db): decision settings, questions, samples and job tables (0024)"`
 
-### Tarea 10: la cola (`jobs.py`)
+### Task 10: la cola (`jobs.py`)
 
 **Archivos:**
 - Crear: `backend/app/decisions/jobs.py`
@@ -564,7 +564,7 @@ async def test_purge_closed_7_days()
 - [ ] **Paso 4:** vuelve a ejecutarlo. Esperado: PASS.
 - [ ] **Paso 5: Commit.** `git commit -m "feat(decisions): Postgres job queue with leases, backoff and dead-letter"`
 
-### Tarea 11: sombra y worker
+### Task 11: sombra y worker
 
 **Archivos:**
 - Crear: `backend/app/decisions/shadow.py`, `backend/app/decisions/worker.py`, `backend/app/decisions/__main__.py`
@@ -621,7 +621,7 @@ async def test_shadow_failure_never_breaks_response(client, ...): enqueue lanza 
 
 ## Fase 3: ajuste, versiones, aprobaciones y conversión
 
-### Tarea 12: calibración en Python puro
+### Task 12: calibración en Python puro
 
 **Archivos:**
 - Crear: `backend/app/decisions/calibration.py`
@@ -667,7 +667,7 @@ def test_out_of_range_inputs_clamped():  # Punto 3: x=1.0000002 o -0.0 no rompen
 - [ ] **Paso 4:** vuelve a ejecutarlo. Esperado: PASS.
 - [ ] **Paso 5: Commit.** `git commit -m "feat(decisions): pure-Python isotonic calibration and metrics"`
 
-### Tarea 13: migración 0025 (mapas y aprobaciones), refit y vigencia
+### Task 13: migración 0025 (mapas y aprobaciones), refit y vigencia
 
 **Archivos:**
 - Crear: `backend/alembic/versions/0025_decision_maps.py`, `backend/app/decisions/maps_repo.py`
@@ -717,7 +717,7 @@ async def test_principal_change_has_no_active_maps(): active_map(fp, "clef", can
 - [ ] **Paso 4:** vuelve a ejecutarlo. Esperado: PASS.
 - [ ] **Paso 5: Commit.** `git commit -m "feat(decisions): versioned maps, approvals and auto-suspend on regression (0025)"`
 
-### Tarea 14: conversión en el router
+### Task 14: conversión en el router
 
 **Archivos:**
 - Modificar: `backend/app/decisions/router_core.py`, `backend/app/metrics.py`
@@ -758,7 +758,7 @@ async def test_suspended_approval_not_used()
 
 ## Fase 4: API del panel, pestaña Decisiones y lotes
 
-### Tarea 15: API `/api/decisions/*`
+### Task 15: API `/api/decisions/*`
 
 **Archivos:**
 - Modificar: `backend/app/routers/decisions_admin.py`
@@ -803,7 +803,7 @@ async def test_other_users_data_invisible(): regular_user no ve preguntas de adm
 - [ ] **Paso 4:** vuelve a ejecutarlo. Esperado: PASS.
 - [ ] **Paso 5: Commit.** `git commit -m "feat(api): decisions admin API (settings, questions, pairs, batches, jobs)"`
 
-### Tarea 16: pestaña Decisiones
+### Task 16: pestaña Decisiones
 
 **Archivos:**
 - Crear: `frontend/decisions.js`
@@ -837,7 +837,7 @@ async def test_other_users_data_invisible(): regular_user no ve preguntas de adm
 
 ## Fase 5: documentación
 
-### Tarea 17: documentación
+### Task 17: documentación
 
 **Archivos:**
 - Crear: `docs/DECISIONS.md`
