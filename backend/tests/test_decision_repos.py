@@ -103,3 +103,74 @@ async def test_endpoint_registers_questions(client, keys, fake_decision_registry
             {"u": uid})).all()
     assert len(rows) == 3
     assert {r[1] for r in rows} == {"producto-v2"} and {r[2] for r in rows} == {1}
+
+
+async def _rows(sessionmaker, uid):
+    async with sessionmaker() as s:
+        return (await s.execute(text(
+            "SELECT last_id, request_count FROM decision_questions WHERE user_id=:u"),
+            {"u": uid})).all()
+
+
+async def test_settings_chain_drives_principal(client, keys, fake_decision_registry,  # noqa: F811
+                                               sessionmaker, uid):
+    # Default chain would pick clef-flash on cloudflare.
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="freeai"))
+    assert r.json()["freeai"]["reference_model"] == "clef-flash"
+    async with sessionmaker() as s:
+        await SettingsRepository(s).put(uid, chain=[ChainEntry("jev-1.14", ["openrouter"])])
+        await s.commit()
+    fake_decision_registry.calls.clear()
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="freeai"))
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["reference_model"] == "jev-1.14"
+    assert r.json()["freeai"]["provider"] == "openrouter"
+    assert [c.provider for c in fake_decision_registry.calls] == ["openrouter"]
+
+
+async def test_empty_chain_uses_default_chain(client, keys, fake_decision_registry,  # noqa: F811
+                                              sessionmaker, uid):
+    async with sessionmaker() as s:
+        await SettingsRepository(s).put(uid, chain=[], shadow_rate=0.3)
+        await s.commit()
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="freeai"))
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["provider"] == "cloudflare"
+
+
+async def test_touch_failure_does_not_break_answer(client, keys, fake_decision_registry,  # noqa: F811
+                                                   sessionmaker, uid, monkeypatch):
+    async def boom(self, *a, **k):
+        raise RuntimeError("registry down")
+    monkeypatch.setattr(QuestionsRepository, "touch", boom)
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200, r.text
+    assert await _rows(sessionmaker, uid) == []
+
+
+async def test_non_normalizable_question_not_registered(session, regular_user):
+    from app.decisions.router_core import _register_questions
+    from app.decisions.schema import DecisionRequest, FreeAIControls
+    req = DecisionRequest(state="x", questions={
+        "ok": {"type": "noul", "instructions": "a", "criteria": {}},
+        "weird": {"type": "box", "instructions": "x", "criteria": {}},
+    })
+    await _register_questions(session, regular_user.id, req, FreeAIControls())
+    rows = (await session.execute(text(
+        "SELECT last_id FROM decision_questions WHERE user_id=:u"), {"u": regular_user.id})).all()
+    assert [r[0] for r in rows] == ["ok"]
+
+
+async def test_shadow_strategy_does_not_touch_questions(client, keys, fake_decision_registry,  # noqa: F811
+                                                        sessionmaker, uid):
+    import httpx
+    from app.decisions import router_core
+    from app.decisions.schema import DecisionRequest, FreeAIControls
+    req = DecisionRequest(**_body())
+    async with sessionmaker() as s, httpx.AsyncClient() as http:
+        await router_core.decide(s, uid, req, FreeAIControls(), client=http,
+                                 strategy="decision_shadow")
+    assert await _rows(sessionmaker, uid) == []
+    async with sessionmaker() as s, httpx.AsyncClient() as http:
+        await router_core.decide(s, uid, req, FreeAIControls(), client=http)
+    assert len(await _rows(sessionmaker, uid)) == 3

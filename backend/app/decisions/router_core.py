@@ -118,6 +118,12 @@ async def default_chain(session: AsyncSession, user_id: int) -> list[ChainEntry]
     return []
 
 
+async def effective_chain(session: AsyncSession, user_id: int) -> list[ChainEntry]:
+    """The user's configured chain, or the automatic default when empty."""
+    chain = (await SettingsRepository(session).get(user_id)).chain
+    return chain or await default_chain(session, user_id)
+
+
 def resolve_principal(model_field: Optional[str], chain: list[ChainEntry]) -> ChainEntry:
     m = (model_field or "").strip()
     if m in FREEAI_ALIASES:
@@ -222,10 +228,7 @@ async def decide(
 ) -> DecisionOutcome:
     """Raises ``AllCandidatesFailed`` or ``ProviderError`` (CLIENT_ERROR stops)."""
     if principal is None:
-        chain = (await SettingsRepository(session).get(user_id)).chain
-        if not chain:
-            chain = await default_chain(session, user_id)
-        principal = resolve_principal(req.model, chain)
+        principal = resolve_principal(req.model, await effective_chain(session, user_id))
     keyed = await _keyed_providers(session, user_id)
     routes = candidate_routes(principal, keyed)
 
@@ -339,7 +342,8 @@ async def decide(
         decision_requests_total.labels(
             provider=provider_name, model=principal.model, outcome="success").inc()
 
-        await _register_questions(session, user_id, req, controls)
+        if strategy == "decision":  # shadow/batch traffic is not real usage
+            await _register_questions(session, user_id, req, controls)
 
         response = DecisionResponse(
             model=_short_model(result.model or route_model),
