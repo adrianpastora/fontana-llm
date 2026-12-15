@@ -8,6 +8,9 @@ import pytest
 
 from app.orchestrator import Orchestrator, _Candidate
 from app.providers import PROVIDER_REGISTRY, catalog
+from app.providers.catalog import (
+    CATALOG, CATALOG_VERSION, canonical_model, decision_models, decision_routes, is_paid, model_chain,
+)
 from app.providers.base import (
     AUTH_QUARANTINE_S,
     BILLING_QUOTA_QUARANTINE_S,
@@ -29,8 +32,10 @@ from app.schemas import ChatCompletionRequest, ChatMessage
 
 
 def test_catalog_covers_registry_both_ways():
-    assert set(catalog.CATALOG) == set(PROVIDER_REGISTRY)
-    assert set(DEFAULT_PROVIDERS) == set(PROVIDER_REGISTRY)
+    # Decision-only providers get their adapters in a later task.
+    chat = {n for n, e in catalog.CATALOG.items() if "chat" in e.kinds}
+    assert chat == set(PROVIDER_REGISTRY)
+    assert set(DEFAULT_PROVIDERS) == set(catalog.CATALOG)
 
 
 def test_catalog_version_is_a_date():
@@ -43,7 +48,8 @@ def test_catalog_entry_is_coherent(name):
     ids = [m.id for m in entry.models]
     assert ids, f"{name} has no models"
     assert len(ids) == len(set(ids)), f"{name} lists a model twice"
-    assert entry.models[0].auto_fallback, f"{name} default model must be auto_fallback"
+    assert entry.models[0].auto_fallback or entry.models[0].decision, \
+        f"{name} default model must be auto_fallback"
     assert not set(ids) & set(entry.retired_models), f"{name} lists a retired model"
     assert DEFAULT_PROVIDERS[name].default_model == entry.default_model
 
@@ -201,3 +207,60 @@ async def test_explicit_model_is_never_substituted():
         assert prov.models_called == ["some/model"]
     finally:
         await orch.aclose()
+
+
+# ──────────────── decision providers ────────────────
+
+
+def test_decision_providers_present():
+    for n in ("cloudflare", "liquid", "perplexity", "typesafe"):
+        assert CATALOG[n].kinds == ("decision",)
+    assert set(CATALOG["openrouter"].kinds) == {"chat", "decision"}
+
+
+def test_cloudflare_budget_and_specs():
+    cf = CATALOG["cloudflare"]
+    assert cf.daily_budget_units == 10_000 and cf.extra_fields == ("account_id",) and not cf.paid
+    flash, full = cf.models
+    assert (flash.id, flash.decision.units_per_million_input, flash.decision.max_questions) == ("clef-flash", 3455, 64)
+    assert (full.id, full.decision.units_per_million_input) == ("clef", 21818)
+
+
+def test_liquid_max_questions():
+    liquid = CATALOG["liquid"]
+    assert liquid.models[0].decision.max_questions == 128
+    assert not liquid.paid and "2 $" in liquid.paid_note
+
+
+def test_canonical_routes():
+    assert canonical_model("openrouter", "typesafe/jev-1.14") == "jev-1.14"
+    assert decision_routes("jev-1.14") == [("typesafe", "jev-1.14"), ("openrouter", "typesafe/jev-1.14")]
+    assert decision_routes("clef-flash")[0] == ("cloudflare", "clef-flash")
+
+
+def test_free_routes_come_first():
+    routes = decision_routes("clef-flash")
+    paid = [is_paid(*r) for r in routes]
+    assert paid == sorted(paid)
+
+
+def test_paid_flags():
+    assert is_paid("typesafe", "jev-1.14") and is_paid("perplexity", "pplx-decider-flash-v1.3")
+    assert is_paid("openrouter", "cloudflare/clef-flash") and not is_paid("cloudflare", "clef-flash")
+    assert not is_paid("groq", "openai/gpt-oss-120b")
+
+
+def test_decision_models_helper():
+    assert [m.id for m in decision_models("typesafe")] == ["jev-1.14"]
+    assert decision_models("groq") == ()
+    assert all(m.decision for m in decision_models("openrouter"))
+
+
+def test_openrouter_decision_models_not_in_chat_chain():
+    chain = model_chain("openrouter", None)
+    assert "typesafe/jev-1.14" not in chain and chain
+    assert model_chain("typesafe", None) == []
+
+
+def test_catalog_version_bumped():
+    assert CATALOG_VERSION == "2026-12-14"

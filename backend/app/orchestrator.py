@@ -434,7 +434,11 @@ class Orchestrator:
         """Score and sort the user's usable providers. Names skipped because
         they are quarantined / tripped are appended to ``unhealthy``."""
         user_providers = await user_provider_repo.list_for_user(user_id)
-        eligible = [dto for dto in user_providers if dto.enabled and dto.api_key]
+        eligible = [
+            dto for dto in user_providers
+            if dto.enabled and dto.api_key
+            and "chat" in getattr(catalog.get(dto.provider_name), "kinds", ("chat",))
+        ]
         if not eligible:
             return []
         # Project per-user merged DTOs to the catalog-shaped DTO the ranker expects.

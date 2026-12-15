@@ -7,7 +7,7 @@ values in `user_providers` take precedence (COALESCE pattern).
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Optional
 
 from sqlalchemy import delete, select
@@ -24,11 +24,29 @@ def _catalog_info(name: str) -> dict:
     panel never has to hard-code provider terms that go stale."""
     entry = provider_catalog.get(name)
     if entry is None:
-        return {"free_tier": None, "catalog_verified": None, "fallback_models": []}
+        return {"free_tier": None, "catalog_verified": None, "fallback_models": [],
+                "kinds": ["chat"], "paid": False, "extra_fields": [],
+                "daily_budget_units": None, "decision_models": []}
     return {
         "free_tier": entry.free_tier,
         "catalog_verified": entry.verified,
-        "fallback_models": [m.id for m in entry.models if m.auto_fallback],
+        "fallback_models": [
+            m.id for m in entry.models if m.auto_fallback and "chat" in m.capabilities
+        ],
+        "kinds": list(entry.kinds),
+        "paid": entry.paid,
+        "extra_fields": list(entry.extra_fields),
+        "daily_budget_units": entry.daily_budget_units,
+        "decision_models": [
+            {
+                "id": m.id,
+                "canonical": provider_catalog.canonical_model(name, m.id),
+                "paid": provider_catalog.is_paid(name, m.id),
+                "price": list(m.price) if m.price else None,
+                "decision": asdict(m.decision),
+            }
+            for m in provider_catalog.decision_models(name)
+        ],
     }
 
 

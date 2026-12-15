@@ -26,7 +26,18 @@ from typing import Optional
 
 # Bump on every edit below. Stored in app_config.catalog_version; a mismatch
 # at startup triggers a sync of catalog rows + seed prices.
-CATALOG_VERSION = "2026-10-18"
+CATALOG_VERSION = "2026-12-14"
+
+
+@dataclass(frozen=True)
+class DecisionSpec:
+    """What a decision model (TypeSafe System One API) can do."""
+    types: tuple[str, ...] = ("noul", "choice", "score")
+    # None = no verified limit.
+    max_questions: Optional[int] = None
+    images: bool = False
+    # Provider budget units (e.g. Cloudflare Neurons) per million input tokens.
+    units_per_million_input: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -40,6 +51,12 @@ class CatalogModel:
     auto_fallback: bool = True
     # USD per million tokens (input, output). None = no price on file.
     price: Optional[tuple[float, float]] = None
+    decision: Optional[DecisionSpec] = None
+    # Canonical model name shared by every route to the same model
+    # (None = the model's own id).
+    canonical: Optional[str] = None
+    # None = inherit CatalogProvider.paid.
+    paid: Optional[bool] = None
 
 
 @dataclass(frozen=True)
@@ -64,6 +81,15 @@ class CatalogProvider:
     retired_models: tuple[str, ...] = ()
     # Date the entry was last checked against the provider's own docs.
     verified: str = CATALOG_VERSION
+    # What the provider serves: ("chat",), ("decision",) or both.
+    kinds: tuple[str, ...] = ("chat",)
+    # Paid providers never enter an automatic chain on their own.
+    paid: bool = False
+    # Daily budget in provider units (UTC calendar day), e.g. Neurons.
+    daily_budget_units: Optional[int] = None
+    # Extra credentials besides the API key (e.g. Cloudflare account id).
+    extra_fields: tuple[str, ...] = ()
+    paid_note: str = ""
 
     @property
     def default_model(self) -> str:
@@ -126,6 +152,54 @@ CATALOG: dict[str, CatalogProvider] = {
         tags=("coding", "fast", "cheap", "embeddings"),
         free_tier="Free plan, no card: $10/month of API credits, per-project rate caps.",
     ),
+    "cloudflare": CatalogProvider(
+        name="cloudflare",
+        kinds=("decision",),
+        models=(
+            CatalogModel("clef-flash", capabilities=("decision",), price=(0.0, 0.0),
+                         decision=DecisionSpec(max_questions=64, units_per_million_input=3455)),
+            CatalogModel("clef", capabilities=("decision",), price=(0.0, 0.0),
+                         decision=DecisionSpec(max_questions=64, units_per_million_input=21818)),
+        ),
+        daily_budget_units=10_000, extra_fields=("account_id",), weight=0.5,
+        free_tier="Free, no card: 10,000 Neurons/day shared across models, reset 00:00 UTC.",
+    ),
+    "liquid": CatalogProvider(
+        name="liquid",
+        kinds=("decision",),
+        models=(
+            CatalogModel("d1.2", capabilities=("decision",), decision=DecisionSpec(max_questions=128)),
+            CatalogModel("d1.3", capabilities=("decision",), decision=DecisionSpec(max_questions=128)),
+            CatalogModel("d1.3-ultra", capabilities=("decision",), decision=DecisionSpec(max_questions=128)),
+        ),
+        weight=0.5,
+        free_tier="$2 of credit once at sign-up; limits per key in the console.",
+        paid_note="incluye 2 $ de crédito al darse de alta",
+    ),
+    "perplexity": CatalogProvider(
+        name="perplexity",
+        kinds=("decision",),
+        paid=True,
+        models=(
+            CatalogModel("pplx-decider-flash-v1.3", capabilities=("decision",), price=(0.02, 0.0),
+                         decision=DecisionSpec()),
+            CatalogModel("pplx-decider-v1.3", capabilities=("decision",), price=(0.02, 0.0),
+                         decision=DecisionSpec()),
+        ),
+        weight=0.5, rpm_limit=600,
+        free_tier="No free tier (about $0.02 per million tokens); 10 req/s per organization.",
+    ),
+    "typesafe": CatalogProvider(
+        name="typesafe",
+        kinds=("decision",),
+        paid=True,
+        models=(
+            CatalogModel("jev-1.14", capabilities=("decision",), price=(0.042, 0.0),
+                         decision=DecisionSpec()),
+        ),
+        weight=0.5,
+        free_tier="No free tier ($0.042 per million input tokens, prepaid).",
+    ),
     "openrouter": CatalogProvider(
         name="openrouter",
         models=(
@@ -133,7 +207,18 @@ CATALOG: dict[str, CatalogProvider] = {
             CatalogModel("google/gemma-4-31b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
             CatalogModel("nvidia/nemotron-3-ultra-550b-a55b:free", 1_000_000, ("chat", "reasoning"), price=(0.0, 0.0)),
             CatalogModel("google/gemma-4-26b-a4b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
+            # Decision routes: same key, paid, never part of the chat chain.
+            CatalogModel("typesafe/jev-1.14", capabilities=("decision",), auto_fallback=False,
+                         paid=True, canonical="jev-1.14", decision=DecisionSpec()),
+            CatalogModel("cloudflare/clef-flash", capabilities=("decision",), auto_fallback=False,
+                         paid=True, canonical="clef-flash",
+                         decision=DecisionSpec(max_questions=64, units_per_million_input=3455)),
+            CatalogModel("liquid/d1.2", capabilities=("decision",), auto_fallback=False,
+                         paid=True, canonical="d1.2", decision=DecisionSpec(max_questions=128)),
+            CatalogModel("inception/mercury-decide", capabilities=("decision",), auto_fallback=False,
+                         paid=True, canonical="mercury-decide", decision=DecisionSpec()),
         ),
+        kinds=("chat", "decision"),
         rpm_limit=20, rpd_limit=50, tpd_limit=None, weight=0.7,
         tags=("quality", "variety", "reasoning"),
         free_tier=(
@@ -214,6 +299,50 @@ def model_chain(provider: str, configured: Optional[str]) -> list[str]:
         chain.append(configured)
     if entry:
         for m in entry.models:
-            if m.auto_fallback and m.id not in chain:
+            if "chat" in m.capabilities and m.auto_fallback and m.id not in chain:
                 chain.append(m.id)
     return chain
+
+
+def _find_model(provider: str, model_id: str) -> Optional[CatalogModel]:
+    entry = CATALOG.get(provider)
+    if entry is None:
+        return None
+    return next((m for m in entry.models if m.id == model_id), None)
+
+
+def canonical_model(provider: str, model_id: str) -> str:
+    """Name shared by every route to the same decision model."""
+    m = _find_model(provider, model_id)
+    return (m.canonical if m and m.canonical else model_id)
+
+
+def is_paid(provider: str, model_id: str) -> bool:
+    entry = CATALOG.get(provider)
+    if entry is None:
+        return False
+    m = _find_model(provider, model_id)
+    if m is not None and m.paid is not None:
+        return m.paid
+    return entry.paid
+
+
+def decision_models(provider: str) -> tuple[CatalogModel, ...]:
+    entry = CATALOG.get(provider)
+    if entry is None:
+        return ()
+    return tuple(m for m in entry.models if m.decision is not None)
+
+
+def decision_routes(canonical: str) -> list[tuple[str, str]]:
+    """``(provider, model_id)`` routes to one decision model, in catalog
+    order: free first, then paid; direct providers before aggregators
+    (those that also serve chat, i.e. OpenRouter) within each group."""
+    routes = [
+        (name, m.id)
+        for name, entry in CATALOG.items()
+        for m in decision_models(name)
+        if (m.canonical or m.id) == canonical
+    ]
+    routes.sort(key=lambda r: (is_paid(*r), "chat" in CATALOG[r[0]].kinds))
+    return routes

@@ -111,6 +111,9 @@ def main() -> int:
     missing: list[str] = []
     unchecked: list[str] = []
     for name, entry in CATALOG.items():
+        if "chat" not in entry.kinds:
+            print(f"\n[{name}] decision provider: check with scripts/check_decision_providers.py")
+            continue
         fetch = FETCHERS.get(name)
         if fetch is None:
             print(f"\n[{name}] no fetcher defined — add one to FETCHERS")

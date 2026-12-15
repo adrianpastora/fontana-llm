@@ -184,7 +184,8 @@ def test_seed_list_covers_every_known_provider():
         name for name, entry in CATALOG.items()
         if any(m.price is not None for m in entry.models)
     }
-    assert set(KNOWN_MODELS.keys()) <= seed_providers, (
-        f"missing seed coverage for providers: "
-        f"{set(KNOWN_MODELS.keys()) - seed_providers}"
+    # Decision-only providers may lack a verified list price (e.g. Liquid).
+    chat_providers = {n for n in KNOWN_MODELS if "chat" in CATALOG[n].kinds}
+    assert chat_providers <= seed_providers, (
+        f"missing seed coverage for providers: {chat_providers - seed_providers}"
     )
