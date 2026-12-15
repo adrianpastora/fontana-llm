@@ -54,6 +54,18 @@ async def enqueue(session: AsyncSession, user_id: int, kind: str, payload: Optio
     })).scalar_one_or_none()
 
 
+_KILL_POISON = text("""
+WITH dead AS (
+    UPDATE decision_jobs SET status='dead', payload=NULL, finished_at=now(),
+        last_error='lease expired', locked_until=NULL
+    WHERE status='running' AND locked_until < now() AND attempts >= :max
+    RETURNING batch_id
+), cnt AS (
+    SELECT batch_id, count(*) AS c FROM dead WHERE batch_id IS NOT NULL GROUP BY batch_id
+)
+UPDATE decision_batches b SET failed = b.failed + cnt.c FROM cnt WHERE b.id = cnt.batch_id
+""")
+
 _REQUEUE_EXPIRED = text("""
 UPDATE decision_jobs SET status='queued', locked_until=NULL, worker_id=NULL
 WHERE status='running' AND locked_until < now()
@@ -77,6 +89,7 @@ RETURNING j.id, j.user_id, j.kind, j.payload, j.attempts, j.batch_id, j.run_afte
 
 
 async def claim(session: AsyncSession, worker_id: str, limit: int = 10) -> list[Job]:
+    await session.execute(_KILL_POISON, {"max": MAX_ATTEMPTS})
     await session.execute(_REQUEUE_EXPIRED)
     rows = (await session.execute(
         _CLAIM, {"n": limit, "lease": LEASE_SECONDS, "w": worker_id})).all()
@@ -84,45 +97,66 @@ async def claim(session: AsyncSession, worker_id: str, limit: int = 10) -> list[
     return [Job(r.id, r.user_id, r.kind, r.payload, r.attempts, r.batch_id) for r in rows]
 
 
-async def _bump_batch(session: AsyncSession, job_id: int, column: str) -> None:
+async def _bump_batch(session: AsyncSession, batch_id: Optional[int], column: str) -> None:
     assert column in ("done", "failed")
-    await session.execute(text(
-        f"UPDATE decision_batches SET {column} = {column} + 1 "
-        "WHERE id = (SELECT batch_id FROM decision_jobs WHERE id = :i)"), {"i": job_id})
+    if batch_id is not None:
+        await session.execute(text(
+            f"UPDATE decision_batches SET {column} = {column} + 1 WHERE id = :b"), {"b": batch_id})
 
 
-async def finish(session: AsyncSession, job_id: int, result: Optional[dict] = None) -> None:
-    await session.execute(text("""
+def _guard(worker_id: Optional[str]) -> str:
+    # Transitions only apply to a job that is still running (and, if given, still ours).
+    return "status='running'" + (" AND worker_id = :w" if worker_id is not None else "")
+
+
+async def finish(session: AsyncSession, job_id: int, result: Optional[dict] = None, *,
+                 worker_id: Optional[str] = None) -> None:
+    row = (await session.execute(text(f"""
         UPDATE decision_jobs SET status='done', payload=NULL, result=:r, finished_at=now(),
             locked_until=NULL
-        WHERE id=:i
-    """).bindparams(bindparam("r", type_=_JSON)), {"i": job_id, "r": result})
-    await _bump_batch(session, job_id, "done")
+        WHERE id=:i AND {_guard(worker_id)}
+        RETURNING batch_id
+    """).bindparams(bindparam("r", type_=_JSON)), {"i": job_id, "r": result, "w": worker_id})).first()
+    if row is not None:
+        await _bump_batch(session, row.batch_id, "done")
 
 
-async def fail(session: AsyncSession, job: Job, error: str) -> None:
+async def fail(session: AsyncSession, job: Job, error: str, *,
+               worker_id: Optional[str] = None) -> None:
+    params = {"i": job.id, "e": error, "w": worker_id}
     if job.attempts >= MAX_ATTEMPTS:
-        await session.execute(text("""
+        row = (await session.execute(text(f"""
             UPDATE decision_jobs SET status='dead', payload=NULL, last_error=:e,
                 finished_at=now(), locked_until=NULL
-            WHERE id=:i
-        """), {"i": job.id, "e": error})
-        await _bump_batch(session, job.id, "failed")
+            WHERE id=:i AND {_guard(worker_id)}
+            RETURNING batch_id
+        """), params)).first()
+        if row is not None:
+            await _bump_batch(session, row.batch_id, "failed")
         return
-    await session.execute(text("""
+    await session.execute(text(f"""
         UPDATE decision_jobs SET status='queued', last_error=:e, locked_until=NULL, worker_id=NULL,
             run_after = now() + make_interval(secs => :s)
-        WHERE id=:i
-    """), {"i": job.id, "e": error, "s": backoff_seconds(job.attempts)})
+        WHERE id=:i AND {_guard(worker_id)}
+    """), {**params, "s": backoff_seconds(job.attempts)})
 
 
-async def defer(session: AsyncSession, job_id: int, until: dt.datetime, reason: str) -> None:
+async def defer(session: AsyncSession, job_id: int, until: dt.datetime, reason: str, *,
+                worker_id: Optional[str] = None) -> None:
     """Back to the queue without spending an attempt (e.g. no quota right now)."""
-    await session.execute(text("""
+    await session.execute(text(f"""
         UPDATE decision_jobs SET status='queued', attempts = GREATEST(attempts - 1, 0),
             run_after=:u, last_error=:r, locked_until=NULL, worker_id=NULL
-        WHERE id=:i
-    """), {"i": job_id, "u": until, "r": reason})
+        WHERE id=:i AND {_guard(worker_id)}
+    """), {"i": job_id, "u": until, "r": reason, "w": worker_id})
+
+
+async def extend_lease(session: AsyncSession, job_id: int, worker_id: str) -> bool:
+    res = await session.execute(text("""
+        UPDATE decision_jobs SET locked_until = now() + make_interval(secs => :lease)
+        WHERE id=:i AND status='running' AND worker_id=:w
+    """), {"i": job_id, "w": worker_id, "lease": LEASE_SECONDS})
+    return res.rowcount > 0
 
 
 async def retry(session: AsyncSession, job_id: int) -> bool:
@@ -131,6 +165,11 @@ async def retry(session: AsyncSession, job_id: int) -> bool:
         UPDATE decision_jobs SET status='queued', attempts=0, run_after=now(), finished_at=NULL,
             locked_until=NULL, worker_id=NULL
         WHERE id=:i AND status='dead' AND kind='refit'
+          AND NOT EXISTS (
+              SELECT 1 FROM decision_jobs o
+              WHERE o.user_id = decision_jobs.user_id AND o.id <> decision_jobs.id
+                AND o.dedupe_key IS NOT NULL AND o.dedupe_key = decision_jobs.dedupe_key
+                AND o.status IN ('queued','running'))
     """), {"i": job_id})
     return res.rowcount > 0
 

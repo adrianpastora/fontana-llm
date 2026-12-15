@@ -166,3 +166,85 @@ async def test_stats(session, regular_user):
     assert (st["queued"], st["running"], st["dead"]) == (1, 1, 1)
     assert 99 <= st["oldest_queued_age_s"] <= 200
     assert await jobs.stats(session) == st
+
+
+async def _batch(session, uid, total=1):
+    return (await session.execute(text(
+        "INSERT INTO decision_batches (user_id, total) VALUES (:u, :t) RETURNING id"),
+        {"u": uid, "t": total})).scalar_one()
+
+
+async def _expire(session, jid):
+    await session.execute(text(
+        "UPDATE decision_jobs SET locked_until = now() - interval '1 second' WHERE id=:i"), {"i": jid})
+
+
+async def test_double_finish_counts_batch_once(session, regular_user):
+    bid = await _batch(session, regular_user.id)
+    [jid] = await _enqueue(session, regular_user.id, kind="batch_item", batch_id=bid)
+    await jobs.claim(session, "w")
+    await jobs.finish(session, jid, {"a": 1})
+    await jobs.finish(session, jid, {"a": 2})
+    assert (await _row(session, jid))["result"] == {"a": 1}
+    assert (await session.execute(text("SELECT done FROM decision_batches WHERE id=:b"),
+                                  {"b": bid})).scalar_one() == 1
+
+
+async def test_fail_after_finish_does_not_requeue(session, regular_user):
+    [jid] = await _enqueue(session, regular_user.id)
+    [job] = await jobs.claim(session, "w")
+    await jobs.finish(session, jid)
+    await jobs.fail(session, job, "late")
+    assert (await _row(session, jid))["status"] == "done"
+
+
+async def test_stale_worker_cannot_touch_reclaimed_job(session, regular_user):
+    [jid] = await _enqueue(session, regular_user.id)
+    [j1] = await jobs.claim(session, "w1")
+    await _expire(session, jid)
+    [j2] = await jobs.claim(session, "w2")
+    assert j2.id == jid
+    await jobs.finish(session, jid, worker_id="w1")
+    await jobs.fail(session, j1, "stale", worker_id="w1")
+    await jobs.defer(session, jid, dt.datetime.now(dt.timezone.utc), "stale", worker_id="w1")
+    r = await _row(session, jid)
+    assert r["status"] == "running" and r["worker_id"] == "w2" and r["attempts"] == 2
+    await jobs.finish(session, jid, worker_id="w2")
+    assert (await _row(session, jid))["status"] == "done"
+
+
+async def test_retry_blocked_by_live_dedupe_twin(session, regular_user):
+    uid = regular_user.id
+    old = await jobs.enqueue(session, uid, "refit", None, dedupe_key="pair-9")
+    await session.execute(text("UPDATE decision_jobs SET status='dead' WHERE id=:i"), {"i": old})
+    twin = await jobs.enqueue(session, uid, "refit", None, dedupe_key="pair-9")
+    assert twin is not None
+    assert await jobs.retry(session, old) is False
+    assert (await _row(session, old))["status"] == "dead"
+
+
+async def test_expired_lease_at_max_attempts_goes_dead(session, regular_user):
+    bid = await _batch(session, regular_user.id)
+    [jid] = await _enqueue(session, regular_user.id, kind="batch_item", batch_id=bid)
+    await session.execute(text("UPDATE decision_jobs SET attempts=4 WHERE id=:i"), {"i": jid})
+    await jobs.claim(session, "w1")  # attempts -> 5, then the worker dies
+    await _expire(session, jid)
+    assert await jobs.claim(session, "w2") == []
+    r = await _row(session, jid)
+    assert r["status"] == "dead" and r["payload"] is None and r["last_error"] == "lease expired"
+    assert r["finished_at"] is not None
+    assert (await session.execute(text("SELECT failed FROM decision_batches WHERE id=:b"),
+                                  {"b": bid})).scalar_one() == 1
+
+
+async def test_extend_lease(session, regular_user):
+    [jid] = await _enqueue(session, regular_user.id)
+    await jobs.claim(session, "w1")
+    await session.execute(text(
+        "UPDATE decision_jobs SET locked_until = now() + interval '5 seconds' WHERE id=:i"), {"i": jid})
+    before = (await _row(session, jid))["locked_until"]
+    assert await jobs.extend_lease(session, jid, "other") is False
+    assert await jobs.extend_lease(session, jid, "w1") is True
+    assert (await _row(session, jid))["locked_until"] > before
+    await jobs.finish(session, jid)
+    assert await jobs.extend_lease(session, jid, "w1") is False
