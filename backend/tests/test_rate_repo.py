@@ -163,7 +163,7 @@ async def test_success_commit_clears_quarantine_field(seeded_session):
     await rate.commit(res, latency_ms=50, ok=True)
     await seeded_session.commit()
 
-    row = await seeded_session.get(ProviderStatsRow, (1, "groq"))
+    row = await seeded_session.get(ProviderStatsRow, (1, "groq", "chat"))
     assert row.healthy is True
     assert row.consecutive_failures == 0
     assert row.quarantined_until == 0.0  # fully cleared
@@ -212,7 +212,7 @@ async def test_try_reserve_heals_unhealthy_provider(seeded_session):
     assert granted is not None
     await seeded_session.commit()
 
-    row = await seeded_session.get(ProviderStatsRow, (1, "groq"))
+    row = await seeded_session.get(ProviderStatsRow, (1, "groq", "chat"))
     assert row.healthy is True
     assert row.quarantined_until == 0.0
     assert row.consecutive_failures == 0
@@ -254,3 +254,69 @@ async def test_concurrent_reservations_respect_limit(sessionmaker):
     results = await asyncio.gather(*[try_one() for _ in range(50)])
     granted = [r for r in results if r is not None]
     assert len(granted) == LIMIT
+
+
+# ──────────────── per-kind quotas + shadow (migration 0023) ────────────────
+
+
+@pytest.mark.asyncio
+async def test_kinds_have_separate_counters(seeded_session):
+    rate = RateRepository(seeded_session)
+    a = await rate.try_reserve(1, "openrouter", 100, 1, kind="chat")
+    b = await rate.try_reserve(1, "openrouter", 100, 1, kind="decision")
+    assert a is not None and b is not None
+    assert b.kind == "decision"
+    assert await rate.try_reserve(1, "openrouter", 100, 1, kind="decision") is None
+    assert (await rate.snapshot(1, "openrouter", kind="decision")).requests_today == 1
+
+
+@pytest.mark.asyncio
+async def test_quarantine_is_per_kind(seeded_session):
+    rate = RateRepository(seeded_session)
+    tok = await rate.try_reserve(1, "openrouter", 100, 100, kind="decision")
+    await rate.commit(tok, 10, ok=False, error="x", error_kind="quota_exhausted",
+                      quarantine_seconds=60)
+    await seeded_session.commit()
+    assert await rate.try_reserve(1, "openrouter", 100, 100, kind="decision") is None
+    assert await rate.try_reserve(1, "openrouter", 100, 100, kind="chat") is not None
+
+
+@pytest.mark.asyncio
+async def test_shadow_leaves_room_for_real(seeded_session):
+    rate = RateRepository(seeded_session)
+    for _ in range(6):
+        assert await rate.try_reserve(1, "groq", 100, 10, kind="decision") is not None
+    got = [
+        await rate.try_reserve_shadow(1, "groq", "decision", 100, 10, 0.5, 100)
+        for _ in range(3)
+    ]
+    assert got[0] is not None and got[1] is not None
+    assert got[2] is None
+
+
+@pytest.mark.asyncio
+async def test_shadow_refused_in_quarantine(seeded_session):
+    rate = RateRepository(seeded_session)
+    tok = await rate.try_reserve(1, "groq", 100, 100, kind="decision")
+    await rate.commit(tok, 10, ok=False, error="x", error_kind="quota_exhausted",
+                      quarantine_seconds=60)
+    await seeded_session.commit()
+    assert await rate.try_reserve_shadow(1, "groq", "decision", 100, 100, 0.5, 100) is None
+
+
+@pytest.mark.asyncio
+async def test_shadow_daily_cap(seeded_session):
+    rate = RateRepository(seeded_session)
+    assert await rate.try_reserve_shadow(1, "groq", "decision", 100, 100, 0.5, 1) is not None
+    assert await rate.try_reserve_shadow(1, "groq", "decision", 100, 100, 0.5, 1) is None
+
+
+@pytest.mark.asyncio
+async def test_old_chat_callers_unchanged(seeded_session):
+    rate = RateRepository(seeded_session)
+    tok = await rate.try_reserve(1, "groq", 2, 100)
+    assert tok is not None and tok.kind == "chat"
+    assert await rate.try_reserve(1, "groq", 2, 100) is not None
+    assert await rate.try_reserve(1, "groq", 2, 100) is None
+    await rate.rollback(tok)
+    assert await rate.try_reserve(1, "groq", 2, 100) is not None

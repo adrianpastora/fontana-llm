@@ -28,6 +28,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -83,6 +84,9 @@ class ProviderStatsRow(Base):
     provider_name: Mapped[str] = mapped_column(
         String(64), ForeignKey("providers.name", ondelete="CASCADE"), primary_key=True
     )
+    kind: Mapped[str] = mapped_column(
+        Text, primary_key=True, default="chat", server_default="chat"
+    )
     healthy: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     consecutive_failures: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     recent_failures_started_at: Mapped[float] = mapped_column(Float, default=0.0, nullable=False)
@@ -118,6 +122,10 @@ class RateEventRow(Base):
         String(64), ForeignKey("providers.name", ondelete="CASCADE"), nullable=False,
     )
     occurred_at: Mapped[float] = mapped_column(Float, nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False, default="chat", server_default="chat")
+    shadow: Mapped[bool] = mapped_column(
+        Boolean, nullable=False, default=False, server_default=text("false")
+    )
 
 
 class ClientRow(Base):
@@ -174,6 +182,8 @@ class UsageEventRow(Base):
     # (provider, model) when the call happened" — different from 0.0 which
     # is "explicitly free". Migration 0020 added this column.
     cost_usd: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    # Provider budget units charged (e.g. Cloudflare Neurons); NULL if n/a.
+    budget_units: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
 
 
 class UsageDailyRollupRow(Base):
@@ -273,6 +283,8 @@ class UserProviderRow(Base):
     weight: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
     default_model: Mapped[Optional[str]] = mapped_column(String(256), nullable=True)
     max_retries: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
+    # Encrypted JSON with extra credentials (e.g. Cloudflare account id).
+    extra_encrypted: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     created_at: Mapped[float] = mapped_column(Float, default=time.time, nullable=False)
     updated_at: Mapped[float] = mapped_column(
         Float, default=time.time, onupdate=time.time, nullable=False
@@ -330,4 +342,17 @@ class StrategyRow(Base):
     is_builtin: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     updated_at: Mapped[float] = mapped_column(
         Float, default=time.time, onupdate=time.time, nullable=False
+    )
+
+
+class ProviderBudgetUsageRow(Base):
+    """Daily (UTC) budget units spent per user/provider; shadow is a subset."""
+    __tablename__ = "provider_budget_usage"
+
+    user_id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    provider_name: Mapped[str] = mapped_column(String(64), primary_key=True)
+    day_utc: Mapped[_dt.date] = mapped_column(Date, primary_key=True)
+    units: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0, server_default="0")
+    shadow_units: Mapped[int] = mapped_column(
+        BigInteger, nullable=False, default=0, server_default="0"
     )

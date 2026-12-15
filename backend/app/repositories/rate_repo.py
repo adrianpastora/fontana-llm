@@ -35,6 +35,7 @@ class ReservationToken:
     user_id: int
     provider: str
     timestamp: float
+    kind: str = "chat"
 
 
 @dataclass
@@ -64,15 +65,17 @@ class RateRepository:
         provider: str,
         rpm_limit: Optional[int],
         rpd_limit: Optional[int],
+        kind: str = "chat",
     ) -> Optional[ReservationToken]:
         """Atomically check capacity and insert a rate event. Returns None if
         the provider is at capacity / quarantined."""
         result = await self.session.execute(
-            text("SELECT freeai_try_reserve(:uid, :p, :rpm, :rpd)").bindparams(
+            text("SELECT freeai_try_reserve(:uid, :p, :rpm, :rpd, :kind)").bindparams(
                 bindparam("uid", value=user_id),
                 bindparam("p", value=provider),
                 bindparam("rpm", value=rpm_limit),
                 bindparam("rpd", value=rpd_limit),
+                bindparam("kind", value=kind),
             )
         )
         event_id = result.scalar_one_or_none()
@@ -80,7 +83,42 @@ class RateRepository:
             return None
         return ReservationToken(
             event_id=event_id, user_id=user_id,
-            provider=provider, timestamp=time.time(),
+            provider=provider, timestamp=time.time(), kind=kind,
+        )
+
+    async def try_reserve_shadow(
+        self,
+        user_id: int,
+        provider: str,
+        kind: str,
+        rpm_limit: Optional[int],
+        rpd_limit: Optional[int],
+        max_share: float,
+        daily_cap: int,
+    ) -> Optional[ReservationToken]:
+        """Reserve a shadow (calibration) slot that leaves room for real
+        traffic. None if quarantined, over the daily cap or over its share."""
+        result = await self.session.execute(
+            text(
+                "SELECT freeai_try_reserve_shadow("
+                "CAST(:uid AS INTEGER), :p, :kind, CAST(:rpm AS INTEGER), "
+                "CAST(:rpd AS INTEGER), CAST(:share AS NUMERIC), CAST(:cap AS INTEGER))"
+            ).bindparams(
+                bindparam("uid", value=user_id),
+                bindparam("p", value=provider),
+                bindparam("kind", value=kind),
+                bindparam("rpm", value=rpm_limit),
+                bindparam("rpd", value=rpd_limit),
+                bindparam("share", value=max_share),
+                bindparam("cap", value=daily_cap),
+            )
+        )
+        event_id = result.scalar_one_or_none()
+        if event_id is None:
+            return None
+        return ReservationToken(
+            event_id=event_id, user_id=user_id,
+            provider=provider, timestamp=time.time(), kind=kind,
         )
 
     async def commit(
@@ -103,6 +141,7 @@ class RateRepository:
         pk_filter = (
             (ProviderStatsRow.user_id == uid)
             & (ProviderStatsRow.provider_name == pname)
+            & (ProviderStatsRow.kind == reservation.kind)
         )
 
         if ok:
@@ -227,7 +266,7 @@ class RateRepository:
 
     # ──────────────── reads ────────────────
 
-    async def snapshot(self, user_id: int, provider: str) -> ProviderSnapshot:
+    async def snapshot(self, user_id: int, provider: str, kind: str = "chat") -> ProviderSnapshot:
         now = time.time()
         result = await self.session.execute(
             text("""
@@ -235,8 +274,8 @@ class RateRepository:
                   COUNT(*) FILTER (WHERE occurred_at >= :now - 60)    AS rpm,
                   COUNT(*) FILTER (WHERE occurred_at >= :now - 86400) AS rpd
                 FROM rate_events
-                WHERE user_id = :uid AND provider_name = :p
-            """).bindparams(now=now, uid=user_id, p=provider)
+                WHERE user_id = :uid AND provider_name = :p AND kind = :kind
+            """).bindparams(now=now, uid=user_id, p=provider, kind=kind)
         )
         rpm, rpd = result.one()
 
@@ -244,6 +283,7 @@ class RateRepository:
             select(ProviderStatsRow).where(
                 ProviderStatsRow.user_id == user_id,
                 ProviderStatsRow.provider_name == provider,
+                ProviderStatsRow.kind == kind,
             )
         )
         stats = stats_result.scalar_one_or_none()
@@ -278,6 +318,7 @@ class RateRepository:
         user_id: int,
         providers: list[str],
         counter_store=None,
+        kind: str = "chat",
     ) -> dict[str, ProviderSnapshot]:
         if not providers:
             return {}
@@ -292,12 +333,13 @@ class RateRepository:
                            COUNT(*) FILTER (WHERE occurred_at >= :now - 60)    AS rpm,
                            COUNT(*) FILTER (WHERE occurred_at >= :now - 86400) AS rpd
                     FROM rate_events
-                    WHERE user_id = :uid AND provider_name = ANY(:names)
+                    WHERE user_id = :uid AND provider_name = ANY(:names) AND kind = :kind
                     GROUP BY provider_name
                 """).bindparams(
                     bindparam("now", value=now),
                     bindparam("uid", value=user_id),
                     bindparam("names", value=providers),
+                    bindparam("kind", value=kind),
                 )
             )
             counts = {r[0]: (int(r[1]), int(r[2])) for r in counts_result.all()}
@@ -306,6 +348,7 @@ class RateRepository:
             select(ProviderStatsRow).where(
                 ProviderStatsRow.user_id == user_id,
                 ProviderStatsRow.provider_name.in_(providers),
+                ProviderStatsRow.kind == kind,
             )
         )
         stats_map = {s.provider_name: s for s in stats_result.scalars().all()}
@@ -338,12 +381,13 @@ class RateRepository:
             )
         return snapshots
 
-    async def reset_health(self, user_id: int, provider: str) -> None:
+    async def reset_health(self, user_id: int, provider: str, kind: str = "chat") -> None:
         await self.session.execute(
             update(ProviderStatsRow)
             .where(
                 ProviderStatsRow.user_id == user_id,
                 ProviderStatsRow.provider_name == provider,
+                ProviderStatsRow.kind == kind,
             )
             .values(
                 healthy=True,
