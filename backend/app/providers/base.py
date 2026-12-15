@@ -5,11 +5,14 @@ import re
 import time
 from dataclasses import dataclass, field
 from enum import Enum
-from typing import AsyncIterator, Optional
+from typing import TYPE_CHECKING, AsyncIterator, Optional
 
 import httpx
 
 from ..schemas import ChatMessage
+
+if TYPE_CHECKING:  # runtime import would be circular (decisions.schema imports this module)
+    from ..decisions.schema import DecisionRequest
 
 
 # Hard cap on the decoded size of a single inline image (data: URI) accepted
@@ -465,6 +468,21 @@ class TranscriptionResult:
     raw: dict = field(default_factory=dict)
 
 
+@dataclass
+class DecisionResult:
+    """Normalized outcome of a provider ``decide()`` call.
+
+    ``answers`` is already in TypeSafe wire format (one dict per question).
+    """
+    model: str
+    answers: dict[str, dict]
+    usage_input_tokens: int
+    usage_output_tokens: int = 0
+    usage_estimated: bool = False
+    request_id: Optional[str] = None
+    raw: Optional[dict] = None
+
+
 class BaseProvider:
     """Subclass and implement `complete`. Each adapter handles its own auth/payload shape."""
 
@@ -475,10 +493,18 @@ class BaseProvider:
     supports_transcription: bool = False
     # Accepts tools / tool_choice in complete() and returns tool_calls.
     supports_tools: bool = False
+    # Implements decide() (structured decision / classification models).
+    supports_decisions: bool = False
 
-    def __init__(self, api_key: Optional[str], default_model: Optional[str] = None):
+    def __init__(
+        self,
+        api_key: Optional[str],
+        default_model: Optional[str] = None,
+        extra: Optional[dict] = None,
+    ):
         self.api_key = api_key
         self.default_model = default_model
+        self.extra = extra or {}
 
     @property
     def configured(self) -> bool:
@@ -494,6 +520,14 @@ class BaseProvider:
         client: httpx.AsyncClient,
     ) -> ProviderResponse:
         raise NotImplementedError
+
+    async def decide(
+        self,
+        req: "DecisionRequest",
+        model: str,
+        client: httpx.AsyncClient,
+    ) -> DecisionResult:
+        raise NotImplementedError(f"{self.name} does not support decisions")
 
     async def stream(
         self,

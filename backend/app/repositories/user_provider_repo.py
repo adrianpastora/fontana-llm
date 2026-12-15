@@ -6,6 +6,7 @@ values in `user_providers` take precedence (COALESCE pattern).
 """
 from __future__ import annotations
 
+import json
 import time
 from dataclasses import asdict, dataclass, field
 from typing import Optional
@@ -50,6 +51,15 @@ def _catalog_info(name: str) -> dict:
     }
 
 
+def _encode_extra(extra: Optional[dict]) -> Optional[str]:
+    return encrypt(json.dumps(extra)) if extra else None
+
+
+def _decode_extra(blob: Optional[str]) -> Optional[dict]:
+    raw = decrypt(blob)
+    return json.loads(raw) if raw else None
+
+
 @dataclass
 class UserProviderDTO:
     user_id: int
@@ -64,6 +74,7 @@ class UserProviderDTO:
     default_model: Optional[str] = None
     # None = defer to AppConfigDTO.provider_max_retries at call time.
     max_retries: Optional[int] = None
+    extra: Optional[dict[str, str]] = None  # decrypted extra credentials
 
     def to_provider_config(self) -> ProviderConfigDTO:
         """Project to a ``ProviderConfigDTO`` for the orchestrator's ranker.
@@ -83,6 +94,7 @@ class UserProviderDTO:
             tags=self.tags,
             default_model=self.default_model,
             max_retries=self.max_retries,
+            extra=self.extra,
         )
 
 
@@ -147,6 +159,7 @@ class UserProviderRepository:
         weight: Optional[float] = None,
         default_model: Optional[str] = None,
         max_retries: Optional[int] = None,
+        extra: Optional[dict] = ...,  # ... = leave untouched; {} = clear
     ) -> UserProviderDTO:
         # Check catalog exists
         catalog = await self._s.get(ProviderConfigRow, provider_name)
@@ -176,6 +189,8 @@ class UserProviderRepository:
                 existing.default_model = default_model if default_model else None
             if max_retries is not None:
                 existing.max_retries = max_retries
+            if extra is not ...:
+                existing.extra_encrypted = _encode_extra(extra)
             existing.updated_at = time.time()
             await self._s.flush()
             return self._merge(existing, catalog)
@@ -191,6 +206,7 @@ class UserProviderRepository:
             weight=weight,
             default_model=default_model if default_model else None,
             max_retries=max_retries,
+            extra_encrypted=_encode_extra(extra) if extra is not ... else None,
             created_at=time.time(),
             updated_at=time.time(),
         )
@@ -220,6 +236,7 @@ class UserProviderRepository:
             tags=cat.tags or [],
             default_model=up.default_model or cat.default_model,
             max_retries=up.max_retries,
+            extra=_decode_extra(up.extra_encrypted),
         )
 
     @staticmethod
@@ -237,4 +254,7 @@ class UserProviderRepository:
             "tags": dto.tags,
             "default_model": dto.default_model,
             "max_retries": dto.max_retries,
+            "extra": (
+                {k: mask_key(v) for k, v in dto.extra.items()} if dto.extra else None
+            ),
         }

@@ -37,6 +37,7 @@ class UserProviderUpdate(BaseModel):
     weight: Optional[float] = None
     default_model: Optional[str] = None
     max_retries: Optional[int] = None
+    extra: Optional[dict[str, str]] = None
 
 
 @router.get("")
@@ -137,7 +138,7 @@ async def update_my_provider(
         dto = await repo.upsert(user.id, name, **fields)
     except KeyError as e:
         raise HTTPException(404, str(e)) from e
-    if "api_key" in fields or "default_model" in fields:
+    if "api_key" in fields or "default_model" in fields or "extra" in fields:
         # A new key or model is the usual fix for an auth / quota / retired-model
         # quarantine — don't make the user wait it out.
         await RateRepository(session).reset_health(user.id, name)

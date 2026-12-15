@@ -38,6 +38,8 @@ class ProviderConfigDTO:
     default_model: Optional[str] = None
     # User-scoped override for retry budget. None = use AppConfigDTO.provider_max_retries.
     max_retries: Optional[int] = None
+    # Decrypted extra credentials (e.g. {"account_id": ...}); user-scoped only.
+    extra: Optional[dict] = None
 
 
 @dataclass

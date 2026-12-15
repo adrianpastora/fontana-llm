@@ -325,7 +325,7 @@ class Orchestrator:
         cls = PROVIDER_REGISTRY.get(dto.name)
         if not cls:
             return None
-        return cls(api_key=dto.api_key, default_model=dto.default_model)
+        return cls(api_key=dto.api_key, default_model=dto.default_model, extra=dto.extra)
 
     def _score(
         self,
