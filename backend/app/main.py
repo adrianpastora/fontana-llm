@@ -28,6 +28,7 @@ from .routers import (
     clients,
     config,
     decisions,
+    decisions_admin,
     embeddings,
     health,
     me_providers,
@@ -48,7 +49,7 @@ log = get_logger("freeai")
 app = FastAPI(
     title="FreeAI Orchestrator",
     description="Unified API that orchestrates multiple free AI provider tiers.",
-    version="0.12.0",
+    version="0.13.0",
     lifespan=lifespan,
 )
 
@@ -179,6 +180,7 @@ app.include_router(chat.router)
 app.include_router(transcriptions.router)
 app.include_router(embeddings.router)
 app.include_router(decisions.router)
+app.include_router(decisions_admin.router)
 app.include_router(providers_admin.router)
 app.include_router(pricing_admin.router)
 app.include_router(config.router)

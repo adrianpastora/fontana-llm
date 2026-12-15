@@ -13,6 +13,23 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.13.0] — 2026-12-15
+
+### Added
+- **Decision provider wizard.** Setup guides for Cloudflare, Liquid,
+  Perplexity and TypeSafe with extra credential fields (Cloudflare needs an
+  Account ID). Saving a key runs a live test and shows the result.
+- `POST /api/decisions/providers/{name}/test`: one minimal `noul` call with
+  the provider's default model and the user's own key. Provider failures come
+  back as `200 {ok: false, error_kind, message}`; no stored key is a 404.
+- Paid providers are marked "de pago · X $/M" in the panel.
+- `scripts/check_decision_providers.py`: manual live check per provider
+  (keys from `FREEAI_CHECK_<PROVIDER>_KEY`), not part of CI.
+
+### Changed
+- The Providers tab and the chat model dropdown only list chat providers and
+  chat models; decision providers and routes no longer appear there.
+
 ## [0.12.0] — 2026-10-18
 
 ### Removed

@@ -3142,3 +3142,13 @@ body.dark .user-usage-row__bar { background: #100e0a; border-color: var(--char-3
   margin-top: 0.5rem;
 }
 
+
+/* ── decision provider wizard + paid tag (v0.13.0) ── */
+.tag--paid { border-color: var(--amber); color: var(--amber); }
+.wizard__form { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.wizard__form input { width: 100%; box-sizing: border-box; }
+.wizard__help { font-size: 11px; opacity: 0.75; }
+.wizard__help a { margin-left: 6px; }
+.dw-result { min-height: 1.4em; font-size: 12px; }
+.dw-result.is-ok { color: var(--moss); }
+.dw-result.is-error { color: var(--rose); }

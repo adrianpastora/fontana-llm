@@ -834,6 +834,64 @@ const PROVIDER_GUIDES = {
       "Copy the key and paste it into the <em>API KEY</em> field on the Cohere card in FreeAI. Click <strong>SAVE</strong>."
     ]
   },
+  cloudflare: {
+    kind: "decision",
+    displayName: "Cloudflare Workers AI (clef)",
+    signupUrl: "https://dash.cloudflare.com/sign-up",
+    docsUrl: "https://developers.cloudflare.com/workers-ai/",
+    freeTier: "Gratis, sin tarjeta: 10.000 Neurons al día, se reinician a las 00:00 UTC",
+    steps: [
+      "Crea una cuenta en <a href=\"https://dash.cloudflare.com/sign-up\" target=\"_blank\" rel=\"noopener\">dash.cloudflare.com</a> (no pide tarjeta).",
+      "Abre <strong>Workers AI</strong> y copia tu <strong>Account ID</strong> (también aparece en la URL del panel).",
+      "En <a href=\"https://dash.cloudflare.com/profile/api-tokens\" target=\"_blank\" rel=\"noopener\">API Tokens</a> pulsa <strong>Create Token</strong> y usa la plantilla <strong>Workers AI</strong>.",
+      "Pega el token y el Account ID abajo y pulsa <strong>GUARDAR Y PROBAR</strong>."
+    ],
+    extraFields: [{
+      key: "account_id",
+      label: "Account ID",
+      help: "Identificador de 32 caracteres de tu cuenta de Cloudflare.",
+      link: "https://dash.cloudflare.com/profile/api-tokens"
+    }]
+  },
+  liquid: {
+    kind: "decision",
+    displayName: "Liquid AI (d1)",
+    signupUrl: "https://www.liquid.ai/",
+    docsUrl: "https://docs.liquid.ai/",
+    freeTier: "2 $ de crédito una sola vez al darse de alta; los límites van por clave",
+    steps: [
+      "Crea una cuenta en <a href=\"https://www.liquid.ai/\" target=\"_blank\" rel=\"noopener\">liquid.ai</a>.",
+      "Abre la sección de claves de API y crea una clave.",
+      "Pégala abajo y pulsa <strong>GUARDAR Y PROBAR</strong>. Cuando se gasta el crédito, pasa a ser de pago."
+    ],
+    extraFields: []
+  },
+  perplexity: {
+    kind: "decision",
+    displayName: "Perplexity (pplx-decider)",
+    signupUrl: "https://www.perplexity.ai/account/api",
+    docsUrl: "https://docs.perplexity.ai/",
+    freeTier: "Sin plan gratuito (unos 0,02 $ por millón de tokens)",
+    steps: [
+      "Entra en <a href=\"https://www.perplexity.ai/account/api\" target=\"_blank\" rel=\"noopener\">perplexity.ai/account/api</a> y añade saldo.",
+      "Crea una clave de API.",
+      "Pégala abajo y pulsa <strong>GUARDAR Y PROBAR</strong>."
+    ],
+    extraFields: []
+  },
+  typesafe: {
+    kind: "decision",
+    displayName: "TypeSafe (System One)",
+    signupUrl: "https://typesafe.ai/",
+    docsUrl: "https://docs.typesafe.ai/",
+    freeTier: "Sin plan gratuito (0,042 $ por millón de tokens de entrada, prepago)",
+    steps: [
+      "Crea una cuenta en <a href=\"https://typesafe.ai/\" target=\"_blank\" rel=\"noopener\">typesafe.ai</a> y recarga saldo.",
+      "Crea una clave de API.",
+      "Pégala abajo y pulsa <strong>GUARDAR Y PROBAR</strong>."
+    ],
+    extraFields: []
+  },
   nvidia: {
     displayName: "NVIDIA NIM",
     signupUrl: "https://build.nvidia.com/",
@@ -851,6 +909,17 @@ const PROVIDER_GUIDES = {
 // Free-tier notes served by the backend catalog (app/providers/catalog.py).
 // They win over the hard-coded guide text so terms only need updating in one place.
 const _catalogFreeTier = {};
+// Catalog facts per provider (paid, price, kinds), same source.
+const _catalogInfo = {};
+
+// "de pago · 0,042 $/M" for paid providers, "" for free ones.
+function paidLabel(info) {
+  if (!info || !info.paid) return "";
+  const prices = (info.decision_models || [])
+    .map(m => m.price && m.price[0]).filter(x => typeof x === "number" && x > 0);
+  if (!prices.length) return "de pago";
+  return `de pago · ${String(Math.min(...prices)).replace(".", ",")} $/M`;
+}
 
 function freeTierFor(name) {
   const guide = PROVIDER_GUIDES[name];
@@ -862,7 +931,9 @@ function openSetupWizard(providerName) {
   if (!guide) return;
   const modal = document.getElementById("wizardModal");
   modal.querySelector(".wizard__provider-name").textContent = guide.displayName;
-  modal.querySelector(".wizard__free-tier").textContent = freeTierFor(providerName);
+  const paid = paidLabel(_catalogInfo[providerName]);
+  modal.querySelector(".wizard__free-tier").textContent =
+    [freeTierFor(providerName), paid].filter(Boolean).join(" · ");
   const stepsList = modal.querySelector(".wizard__steps");
   stepsList.innerHTML = guide.steps
     .map((s, i) => `<li><span class="wizard__step-num">${i + 1}</span><span class="wizard__step-text">${s}</span></li>`)
@@ -872,7 +943,62 @@ function openSetupWizard(providerName) {
     <a href="${guide.signupUrl}" target="_blank" rel="noopener" class="ghost-button ghost-button--small">SIGN&nbsp;UP ↗</a>
     <a href="${guide.docsUrl}" target="_blank" rel="noopener" class="ghost-button ghost-button--small">DOCS ↗</a>
   `;
+  _renderDecisionForm(modal.querySelector(".wizard__form"), providerName, guide);
   modal.hidden = false;
+}
+
+// Key + extra fields form for decision providers; saves, then runs the live test.
+function _renderDecisionForm(box, providerName, guide) {
+  box.innerHTML = "";
+  if (guide.kind !== "decision") { box.hidden = true; return; }
+  box.hidden = false;
+  const extras = guide.extraFields || [];
+  box.innerHTML = `
+    <div class="pw__key-label">CLAVE DE API</div>
+    <div class="pw__key-row"><input type="password" class="dw-key" placeholder="pega tu clave aquí..." autocomplete="off" /></div>
+    ${extras.map(f => `
+      <div class="pw__key-label">${escapeHtml(f.label).toUpperCase()}</div>
+      <div class="pw__key-row"><input type="text" class="dw-extra" data-key="${escapeHtml(f.key)}" autocomplete="off" /></div>
+      <div class="wizard__help">${escapeHtml(f.help || "")}
+        ${f.link ? `<a href="${escapeHtml(f.link)}" target="_blank" rel="noopener">plantilla de token «Workers AI» ↗</a>` : ""}</div>
+    `).join("")}
+    <div class="pw__key-row"><button class="primary-button dw-save" style="padding:10px 16px">GUARDAR Y PROBAR</button></div>
+    <div class="dw-result" role="status"></div>
+  `;
+  const result = box.querySelector(".dw-result");
+  const saveBtn = box.querySelector(".dw-save");
+  saveBtn.addEventListener("click", async () => {
+    const key = box.querySelector(".dw-key").value.trim();
+    const extra = {};
+    box.querySelectorAll(".dw-extra").forEach(i => { if (i.value.trim()) extra[i.dataset.key] = i.value.trim(); });
+    const body = {};
+    if (key) body.api_key = key;
+    if (Object.keys(extra).length) body.extra = extra;  // omitted = untouched
+    if (!Object.keys(body).length) {
+      result.className = "dw-result is-error";
+      result.textContent = "Escribe la clave antes de guardar.";
+      return;
+    }
+    saveBtn.disabled = true;
+    result.className = "dw-result";
+    result.textContent = "Guardando y probando…";
+    try {
+      await adminApi(`/api/me/providers/${providerName}`, { method: "PATCH", body: JSON.stringify(body) });
+      box.querySelector(".dw-key").value = "";
+      const t = await adminApi(`/api/decisions/providers/${providerName}/test`, { method: "POST" });
+      result.className = `dw-result ${t.ok ? "is-ok" : "is-error"}`;
+      result.textContent = t.ok
+        ? `✓ ${t.message} (${t.latency_ms} ms)`
+        : `✗ ${t.message} [${t.error_kind}]`;
+      document.dispatchEvent(new CustomEvent("freeai:decision-provider-saved", { detail: { name: providerName, ok: t.ok } }));
+    } catch (err) {
+      if (err instanceof AuthError) { showLoginModal(); return; }
+      result.className = "dw-result is-error";
+      result.textContent = err.message || "No se pudo guardar";
+    } finally {
+      saveBtn.disabled = false;
+    }
+  });
 }
 
 document.addEventListener("click", (e) => {
@@ -1133,6 +1259,7 @@ async function populateModelSelect(select, providerName, currentModel) {
   try {
     const data = await adminApi(`/api/providers/${providerName}/models`);
     select.innerHTML = "";
+    data.models = data.models.filter((m) => (m.capabilities || []).includes("chat"));
     data.models.forEach((m) => {
       const opt = document.createElement("option");
       opt.value = m.id;
@@ -1190,6 +1317,12 @@ function renderProvider(p) {
   }
 
   const tags = node.querySelector(".provider-card__tags");
+  if (p.paid_label) {
+    const el = document.createElement("span");
+    el.className = "tag tag--paid";
+    el.textContent = p.paid_label;
+    tags.appendChild(el);
+  }
   p.tags.forEach((t) => {
     const el = document.createElement("span");
     el.className = "tag";
@@ -1452,8 +1585,12 @@ async function refreshProviders(fullRender = false) {
     ]);
     const myMap = {};
     myProviders.forEach(p => { myMap[p.provider_name] = p; });
-    catalog.forEach(c => { if (c.free_tier) _catalogFreeTier[c.name] = c.free_tier; });
-    const data = catalog.map(c => {
+    catalog.forEach(c => {
+      if (c.free_tier) _catalogFreeTier[c.name] = c.free_tier;
+      _catalogInfo[c.name] = c;
+    });
+    // Decision-only providers (Cloudflare, ...) live in the Decisiones tab.
+    const data = catalog.filter(c => (c.kinds || ["chat"]).includes("chat")).map(c => {
       const my = myMap[c.name] || {};
       const hasKey = my.has_key || false;
       return {
@@ -1472,6 +1609,7 @@ async function refreshProviders(fullRender = false) {
         last_latency_ms: null,
         latency_ema_ms: null,
         tags: c.tags || [],
+        paid_label: paidLabel(c),
         default_model: my.default_model ?? c.default_model,
       };
     });
