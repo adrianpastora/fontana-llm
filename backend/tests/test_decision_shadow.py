@@ -322,3 +322,97 @@ async def test_shadow_failure_never_breaks_response(
     assert r.status_code == 200, r.text
     async with sessionmaker() as s:
         assert (await s.execute(text("SELECT count(*) FROM decision_jobs"))).scalar_one() == 0
+
+
+# ───────────── lease and resilience fixes ─────────────
+
+async def _samples(session) -> int:
+    return (await session.execute(text("SELECT count(*) FROM decision_samples"))).scalar_one()
+
+
+async def test_lost_lease_stops_run_without_storing_samples(
+        session, user_id, fake_decision_registry, http, monkeypatch):
+    await SettingsRepository(session).put(
+        user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP), ChainEntry("d1.3")])
+    await session.commit()
+    await _enqueue(session, user_id, BACKUP, "d1.3")
+    job = await _claim_one(session)
+
+    real = jobs.extend_lease
+    calls = {"n": 0}
+
+    async def flaky(s, job_id, worker_id):
+        calls["n"] += 1
+        return calls["n"] == 1 and await real(s, job_id, worker_id)  # lost before candidate 2
+    monkeypatch.setattr(jobs, "extend_lease", flaky)
+    with pytest.raises(shadow.LeaseLost):
+        await shadow.run_shadow_job(session, job, client=http, worker_id="w1")
+    await session.rollback()
+    assert [c.model for c in fake_decision_registry.calls] == [BACKUP]
+    assert await _samples(session) == 1
+
+
+async def test_worker_abandons_job_with_lost_lease(
+        sessionmaker, session, user_id, fake_decision_registry, monkeypatch):
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP)])
+    await session.commit()
+    job_id = await _enqueue(session, user_id, BACKUP)
+
+    async def lost(*a, **k):
+        return False
+    monkeypatch.setattr(jobs, "extend_lease", lost)
+    stop = asyncio.Event()
+    task = asyncio.create_task(worker.run_worker(
+        sessionmaker, worker_id="wk", poll_seconds=0.05, stop=stop))
+    await asyncio.sleep(1.0)
+    stop.set()
+    await asyncio.wait_for(task, 10)
+    async with sessionmaker() as s:
+        row = await _job_row(s, job_id)
+        assert await _samples(s) == 0
+    assert row["status"] == "running" and row["last_error"] is None   # untouched: not ours any more
+    assert fake_decision_registry.calls == []
+
+
+async def test_fail_raising_does_not_stop_worker(
+        sessionmaker, session, user_id, fake_decision_registry, monkeypatch):
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP)])
+    await session.commit()
+    bad = await jobs.enqueue(session, user_id, "shadow", {"state": "x"})   # handler raises KeyError
+    await session.commit()
+    good = await _enqueue(session, user_id, BACKUP)
+
+    async def boom(*a, **k):
+        raise RuntimeError("db down")
+    monkeypatch.setattr(jobs, "fail", boom)
+    stop = asyncio.Event()
+    task = asyncio.create_task(worker.run_worker(
+        sessionmaker, worker_id="wk", poll_seconds=0.05, stop=stop))
+    try:
+        for _ in range(200):
+            async with sessionmaker() as s:
+                row = await _job_row(s, good)
+            if row["status"] == "done":
+                break
+            await asyncio.sleep(0.05)
+        assert not task.done()
+    finally:
+        stop.set()
+        await asyncio.wait_for(task, 10)
+    assert row["status"] == "done"
+    async with sessionmaker() as s:
+        assert (await _job_row(s, bad))["status"] == "running"   # lease expiry will requeue it
+
+
+async def test_gauges_updated_by_api_with_worker_off(client, uid, sessionmaker):
+    async with sessionmaker() as s:
+        for _ in range(3):
+            await jobs.enqueue(s, uid, "shadow", {"state": "x"},
+                               run_after=dt.datetime.now(dt.timezone.utc) - dt.timedelta(seconds=5))
+        await s.commit()
+    r = await client.get("/metrics")
+    lines = {ln.split()[0]: float(ln.split()[1]) for ln in r.text.splitlines()
+             if ln.startswith("freeai_decision_jobs_") or ln.startswith("freeai_decision_oldest")}
+    assert lines["freeai_decision_jobs_queued"] == 3.0
+    assert lines["freeai_decision_jobs_dead"] == 0.0
+    assert lines["freeai_decision_oldest_job_age_seconds"] >= 5.0

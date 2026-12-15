@@ -133,6 +133,15 @@ async def month_paid_spend(session: AsyncSession, user_id: int) -> float:
         {"u": user_id, "s": start})).scalar_one())
 
 
+class LeaseLost(Exception):
+    """The job's lease expired and another worker may own it: stop touching it."""
+
+
+async def _hold_lease(session: AsyncSession, job: jobs.Job, worker_id: Optional[str]) -> None:
+    if worker_id is not None and not await jobs.extend_lease(session, job.id, worker_id):
+        raise LeaseLost(f"lease perdido en el trabajo {job.id}")
+
+
 class _Deferred(Exception):
     def __init__(self, until: dt.datetime, reason: str):
         super().__init__(reason)
@@ -189,8 +198,7 @@ async def _run_candidates(
 
     for cand in list(pending):
         model = cand["model"]
-        if worker_id is not None:
-            await jobs.extend_lease(session, job.id, worker_id)
+        await _hold_lease(session, job, worker_id)
         entry = backups.get(model)
         routes = router_core.candidate_routes(entry, keyed) if entry else []
         if not routes:
@@ -262,6 +270,7 @@ async def run_batch_item(session: AsyncSession, job: jobs.Job, *, client: httpx.
     if "ref_answers" not in payload:
         req = _request_from(payload)
         keyed = await router_core._keyed_providers(session, job.user_id)
+        await _hold_lease(session, job, worker_id)
         try:
             await _paid_gate(session, job.user_id, settings,
                              router_core.candidate_routes(principal, keyed))

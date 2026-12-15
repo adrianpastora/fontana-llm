@@ -1,8 +1,9 @@
 """Health + Prometheus metrics."""
 from __future__ import annotations
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Request, Response
 
+from ..decisions.worker import refresh_job_gauges
 from ..metrics import render_latest
 
 router = APIRouter(tags=["health"])
@@ -17,6 +18,8 @@ async def health() -> dict:
 
 
 @router.get("/metrics")
-async def metrics() -> Response:
+async def metrics(request: Request) -> Response:
+    # Queue gauges come from the DB, so they work whatever the worker mode is.
+    await refresh_job_gauges(getattr(request.app.state, "sessionmaker", None))
     body, content_type = render_latest()
     return Response(content=body, media_type=content_type)
