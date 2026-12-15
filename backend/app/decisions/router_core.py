@@ -17,8 +17,11 @@ import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.decisions.capabilities import supports
+from app.decisions.fingerprint import fingerprint
+from app.decisions.questions_repo import QuestionsRepository
+from app.decisions.settings_repo import SettingsRepository
 from app.decisions.schema import (
-    DecisionRequest, DecisionResponse, FreeAIControls, Usage, validate_answers,
+    NORMALIZABLE_TYPES, DecisionRequest, DecisionResponse, FreeAIControls, Usage, validate_answers,
 )
 from app.logging_config import get_logger
 from app.metrics import decision_requests_total
@@ -181,6 +184,29 @@ def _short_model(model: str) -> str:
     return model.rsplit("/", 1)[-1]
 
 
+async def _register_questions(
+    session: AsyncSession, user_id: int, req: DecisionRequest, controls: FreeAIControls,
+) -> None:
+    """Record each normalizable question. Never breaks the answer."""
+    try:
+        repo = QuestionsRepository(session)
+        for qid, q in req.questions.items():
+            if q.type not in NORMALIZABLE_TYPES:
+                continue
+            try:
+                fp = fingerprint(q)
+            except Exception:  # noqa: BLE001 - not normalizable
+                continue
+            await repo.touch(user_id, fp, q, qid, controls.profile)
+        await session.commit()
+    except Exception:  # noqa: BLE001
+        log.warning("decision question registry failed", exc_info=True)
+        try:
+            await session.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 # ───────────── the loop ─────────────
 
 async def decide(
@@ -196,7 +222,10 @@ async def decide(
 ) -> DecisionOutcome:
     """Raises ``AllCandidatesFailed`` or ``ProviderError`` (CLIENT_ERROR stops)."""
     if principal is None:
-        principal = resolve_principal(req.model, await default_chain(session, user_id))
+        chain = (await SettingsRepository(session).get(user_id)).chain
+        if not chain:
+            chain = await default_chain(session, user_id)
+        principal = resolve_principal(req.model, chain)
     keyed = await _keyed_providers(session, user_id)
     routes = candidate_routes(principal, keyed)
 
@@ -309,6 +338,8 @@ async def decide(
         await session.commit()
         decision_requests_total.labels(
             provider=provider_name, model=principal.model, outcome="success").inc()
+
+        await _register_questions(session, user_id, req, controls)
 
         response = DecisionResponse(
             model=_short_model(result.model or route_model),

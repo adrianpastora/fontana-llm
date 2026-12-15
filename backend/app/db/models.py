@@ -23,9 +23,11 @@ from sqlalchemy import (
     BigInteger,
     Boolean,
     Date,
+    DateTime,
     Float,
     ForeignKey,
     Integer,
+    Numeric,
     String,
     Text,
     text,
@@ -356,3 +358,96 @@ class ProviderBudgetUsageRow(Base):
     shadow_units: Mapped[int] = mapped_column(
         BigInteger, nullable=False, default=0, server_default="0"
     )
+
+
+class DecisionSettingsRow(Base):
+    __tablename__ = "decision_settings"
+
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    chain: Mapped[list] = mapped_column(JSONB, nullable=False, server_default=text("'[]'::jsonb"))
+    shadow_rate: Mapped[float] = mapped_column(Numeric, nullable=False, server_default="0.10")
+    shadow_target: Mapped[int] = mapped_column(Integer, nullable=False, server_default="500")
+    shadow_maintenance_rate: Mapped[float] = mapped_column(Numeric, nullable=False, server_default="0.01")
+    shadow_max_share: Mapped[float] = mapped_column(Numeric, nullable=False, server_default="0.5")
+    shadow_daily_cap: Mapped[int] = mapped_column(Integer, nullable=False, server_default="1000")
+    approve_min_n: Mapped[int] = mapped_column(Integer, nullable=False, server_default="200")
+    approve_min_rank_corr: Mapped[float] = mapped_column(Numeric, nullable=False, server_default="0.8")
+    approve_min_agreement: Mapped[float] = mapped_column(Numeric, nullable=False, server_default="0.85")
+    max_agreement_drop: Mapped[float] = mapped_column(Numeric, nullable=False, server_default="0.03")
+    paid_calibration_cap_usd: Mapped[float] = mapped_column(Numeric, nullable=False, server_default="0")
+    updated_at: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+
+class DecisionQuestionRow(Base):
+    __tablename__ = "decision_questions"
+
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(Text, primary_key=True)
+    type: Mapped[str] = mapped_column(Text, nullable=False)
+    last_id: Mapped[str] = mapped_column(Text, nullable=False)
+    profile: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    instructions: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    criteria: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    cut_points: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    first_seen: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    last_seen: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    request_count: Mapped[int] = mapped_column(BigInteger, nullable=False, server_default="1")
+    superseded_by: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+
+class DecisionSampleRow(Base):
+    __tablename__ = "decision_samples"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    reference_model: Mapped[str] = mapped_column(Text, nullable=False)
+    candidate_model: Mapped[str] = mapped_column(Text, nullable=False)
+    ref_answer: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    cand_answer: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    source: Mapped[str] = mapped_column(Text, nullable=False)
+    holdout: Mapped[bool] = mapped_column(Boolean, nullable=False, server_default=text("false"))
+    created_at: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+
+class DecisionBatchRow(Base):
+    __tablename__ = "decision_batches"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    created_at: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    total: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    done: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    failed: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+
+
+class DecisionJobRow(Base):
+    __tablename__ = "decision_jobs"
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    kind: Mapped[str] = mapped_column(Text, nullable=False)
+    payload: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    status: Mapped[str] = mapped_column(Text, nullable=False, server_default="queued")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, server_default="0")
+    run_after: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    locked_until: Mapped[Optional[_dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    worker_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    dedupe_key: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    batch_id: Mapped[Optional[int]] = mapped_column(BigInteger, nullable=True)
+    result: Mapped[Optional[dict]] = mapped_column(JSONB, nullable=True)
+    last_error: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    created_at: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+    finished_at: Mapped[Optional[_dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)

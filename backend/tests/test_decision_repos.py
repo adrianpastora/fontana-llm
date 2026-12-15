@@ -1,0 +1,105 @@
+"""Decision settings, question registry and sample storage."""
+from __future__ import annotations
+
+import asyncio
+
+import pytest
+from sqlalchemy import text
+
+from app.decisions.fingerprint import fingerprint
+from app.decisions.questions_repo import QuestionsRepository
+from app.decisions.router_core import ChainEntry
+from app.decisions.schema import Question
+from app.decisions.settings_repo import SettingsRepository
+
+from .decision_fakes import fake_decision_registry  # noqa: F401
+from .test_decisions_endpoint import _body, client, keys, uid  # noqa: F401
+
+
+def _q(text_: str = "¿Es un cobro duplicado?") -> Question:
+    return Question(type="noul", instructions=text_, criteria={"true": "sí", "false": "no"})
+
+
+async def test_settings_defaults(session, regular_user):
+    s = await SettingsRepository(session).get(regular_user.id)
+    assert s.chain == []
+    assert s.shadow_rate == 0.10 and s.shadow_target == 500
+    assert s.shadow_maintenance_rate == 0.01 and s.shadow_daily_cap == 1000
+    assert s.approve_min_n == 200 and s.approve_min_agreement == 0.85
+    assert s.paid_calibration_cap_usd == 0
+
+
+async def test_settings_put_roundtrip(session, regular_user):
+    repo = SettingsRepository(session)
+    s = await repo.put(regular_user.id, shadow_rate=0.25,
+                       chain=[ChainEntry("jev-1.14", ["typesafe"]), ChainEntry("clef-flash")])
+    assert s.shadow_rate == 0.25 and s.approve_min_n == 200
+    assert [(e.model, e.providers) for e in s.chain] == [("jev-1.14", ["typesafe"]), ("clef-flash", None)]
+    s = await repo.put(regular_user.id, shadow_target=100)
+    assert s.shadow_target == 100 and s.shadow_rate == 0.25 and len(s.chain) == 2
+
+
+async def test_touch_concurrent_same_fp(sessionmaker, regular_user):
+    q = _q()
+    fp = fingerprint(q)
+
+    async def one():
+        async with sessionmaker() as s:
+            await QuestionsRepository(s).touch(regular_user.id, fp, q, "dup", "p")
+            await s.commit()
+
+    await asyncio.gather(one(), one())
+    async with sessionmaker() as s:
+        rows = (await s.execute(text(
+            "SELECT request_count FROM decision_questions WHERE user_id=:u"),
+            {"u": regular_user.id})).all()
+    assert len(rows) == 1 and rows[0][0] == 2
+
+
+async def test_changed_text_links_superseded(session, regular_user):
+    repo = QuestionsRepository(session)
+    old, new = _q("v1"), _q("v2")
+    await repo.touch(regular_user.id, fingerprint(old), old, "dup", "p")
+    await repo.touch(regular_user.id, fingerprint(new), new, "dup", "p")
+    other = _q("otro perfil")
+    await repo.touch(regular_user.id, fingerprint(other), other, "dup", "q")
+    rows = dict((await session.execute(text(
+        "SELECT fingerprint, superseded_by FROM decision_questions WHERE user_id=:u"),
+        {"u": regular_user.id})).all())
+    assert rows[fingerprint(old)] == fingerprint(new)
+    assert rows[fingerprint(new)] is None and rows[fingerprint(other)] is None
+
+
+async def test_holdout_fraction(session, regular_user):
+    it = iter(i / 100 for i in range(100))
+    repo = QuestionsRepository(session)
+    n = await repo.add_samples(regular_user.id, "q_x", "a", "b",
+                               [({"i": i}, {"i": i}) for i in range(100)], "shadow",
+                               rng=lambda: next(it))
+    assert n == 100
+    assert len(await repo.samples(regular_user.id, "q_x", "a", "b", holdout=True)) == 20
+    assert len(await repo.samples(regular_user.id, "q_x", "a", "b", holdout=False)) == 80
+    assert await repo.count_samples(regular_user.id, "q_x", "a", "b") == 100
+
+
+async def test_purge_keeps_last_5000_per_pair(session, regular_user):
+    repo = QuestionsRepository(session)
+    await repo.add_samples(regular_user.id, "q_x", "a", "b",
+                           [({"i": i}, {"i": i}) for i in range(5003)], "shadow")
+    await repo.add_samples(regular_user.id, "q_x", "a", "c", [({"i": 0}, {"i": 0})], "shadow")
+    assert await repo.purge_samples() == 3
+    kept = await repo.samples(regular_user.id, "q_x", "a", "b", limit=6000)
+    assert len(kept) == 5000
+    assert sorted(s.ref_answer["i"] for s in kept)[0] == 3
+    assert await repo.count_samples(regular_user.id, "q_x", "a", "c") == 1
+
+
+async def test_endpoint_registers_questions(client, keys, fake_decision_registry, sessionmaker, uid):  # noqa: F811
+    r = await client.post("/typesafe/v1/systemone", json=_body(freeai={"profile": "producto-v2"}))
+    assert r.status_code == 200, r.text
+    async with sessionmaker() as s:
+        rows = (await s.execute(text(
+            "SELECT last_id, profile, request_count FROM decision_questions WHERE user_id=:u"),
+            {"u": uid})).all()
+    assert len(rows) == 3
+    assert {r[1] for r in rows} == {"producto-v2"} and {r[2] for r in rows} == {1}
