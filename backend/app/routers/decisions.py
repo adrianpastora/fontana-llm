@@ -69,6 +69,11 @@ async def systemone(
             req.model, await router_core.default_chain(session, user_id))
     except router_core.UnknownModel as exc:
         return _detail(400, str(exc))
+    except router_core.NoCandidates:
+        return _detail(503, {
+            "message": "ningún proveedor de decisión pudo contestar",
+            "attempts": [],
+        })
 
     try:
         outcome = await router_core.decide(

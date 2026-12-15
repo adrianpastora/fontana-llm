@@ -40,6 +40,11 @@ class UnknownModel(ValueError):
     """The ``model`` field names nothing we serve."""
 
 
+class NoCandidates(Exception):
+    """The automatic default has no model to use (spec 5.8: paid models never
+    enter a chain on their own)."""
+
+
 class AllCandidatesFailed(Exception):
     def __init__(self, attempts: list["Attempt"]):
         super().__init__("ningún proveedor de decisión pudo contestar")
@@ -103,7 +108,9 @@ async def default_chain(session: AsyncSession, user_id: int) -> list[ChainEntry]
     """First catalog decision model the user has a keyed route for."""
     keyed = await _keyed_providers(session, user_id)
     for canon in known_canonicals():
-        if candidate_routes(ChainEntry(canon), keyed):
+        # Automatic choice: only models with a keyed free route. A paid-only
+        # model is used when the user picks it explicitly, never by default.
+        if any(not catalog.is_paid(*r) for r in candidate_routes(ChainEntry(canon), keyed)):
             return [ChainEntry(canon)]
     return []
 
@@ -112,7 +119,7 @@ def resolve_principal(model_field: Optional[str], chain: list[ChainEntry]) -> Ch
     m = (model_field or "").strip()
     if m in FREEAI_ALIASES:
         if not chain:
-            raise UnknownModel("no hay ningún modelo de decisión configurado")
+            raise NoCandidates()
         return chain[0]
     if m == "jev-latest":
         return next((e for e in chain if e.model.startswith("jev-")), ChainEntry(JEV_FALLBACK))

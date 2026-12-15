@@ -305,13 +305,20 @@ async def test_paid_only_key_not_used_unprompted(client, seeded_session, uid, fa
     assert fake_decision_registry.calls == []
     r = await client.post("/typesafe/v1/systemone", json=_body(model="d1.2"))
     assert r.status_code == 503 and fake_decision_registry.calls == []
-    # default chain skips clef-flash / d1.2 (they have a free route); jev-1.14 is
-    # paid-only in the catalog, so its keyed OpenRouter route is a valid default.
-    r = await client.post("/typesafe/v1/systemone", json=_body(model="freeai"))
-    assert r.status_code == 200 and r.json()["freeai"]["reference_model"] == "jev-1.14"
-    assert [c.model for c in fake_decision_registry.calls] == ["typesafe/jev-1.14"]
+    # The automatic default never lands on a paid model (spec 5.8).
+    for m in ("freeai", "freeai-decide", None, ""):
+        r = await client.post("/typesafe/v1/systemone", json=_body(model=m))
+        assert r.status_code == 503 and r.json()["detail"]["attempts"] == []
+    assert fake_decision_registry.calls == []
+    # An explicit pick of a paid-only model is served, and /models lists it.
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="jev-1.14"))
+    assert r.status_code == 200 and r.json()["freeai"]["provider"] == "openrouter"
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="jev-latest"))
+    assert r.status_code == 200 and r.json()["freeai"]["provider"] == "openrouter"
+    fake_decision_registry.calls.clear()
     names = [m["name"] for m in (await client.get("/typesafe/v1/models")).json()["models"]]
     assert "clef-flash" not in names and "d1.2" not in names
+    assert "jev-1.14" in names
     # an explicit route id names the paid route: allowed
     r = await client.post("/typesafe/v1/systemone", json=_body(model="cloudflare/clef-flash"))
     assert r.status_code == 200 and r.json()["freeai"]["provider"] == "openrouter"
