@@ -13,6 +13,27 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.14.0] — 2026-12-16
+
+### Added
+- **Shadow sampling.** After a good answer from the principal, a fraction of
+  real decision requests (`shadow_rate`, then `shadow_maintenance_rate` once a
+  pair has `shadow_target` samples) is replayed against the backup models of
+  the chain to collect calibration samples. Shadow calls reserve quota with the
+  shadow functions (they leave room for real traffic) and are recorded with
+  `strategy="decision_shadow"`; paid backups only run under
+  `paid_calibration_cap_usd`, otherwise the job waits for the next month.
+- **Queue worker** for `shadow` and `batch_item` jobs. By default it runs inside
+  the API (`FREEAI_DECISION_WORKER=inline`); set `off` and run
+  `python -m app.decisions.worker` as a separate service to scale it (see the
+  commented `freeai-worker` service in `docker-compose.yml`).
+- Metrics `freeai_decision_jobs_queued`, `freeai_decision_jobs_dead` and
+  `freeai_decision_oldest_job_age_seconds`.
+
+### Changed
+- The hourly purge also removes closed decision jobs older than 7 days and
+  trims calibration samples to the last 5,000 per pair.
+
 ## [0.13.0] — 2026-12-15
 
 ### Added

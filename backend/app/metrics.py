@@ -1,7 +1,7 @@
 """Prometheus metrics. Exposed at /metrics."""
 from __future__ import annotations
 
-from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
+from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, generate_latest
 
 # HTTP-level
 http_requests_total = Counter(
@@ -69,6 +69,13 @@ decision_conversions_total = Counter(
     "freeai_decision_conversions_total",
     "Answers converted through a calibration map",
 )
+decision_jobs_queued = Gauge(
+    "freeai_decision_jobs_queued", "Decision jobs waiting in the queue")
+decision_jobs_dead = Gauge(
+    "freeai_decision_jobs_dead", "Decision jobs that exhausted their attempts")
+decision_oldest_job_age_seconds = Gauge(
+    "freeai_decision_oldest_job_age_seconds",
+    "Age of the oldest decision job that is due to run")
 
 
 purge_rows_total = Counter(

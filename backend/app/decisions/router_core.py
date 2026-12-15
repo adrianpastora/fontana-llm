@@ -48,6 +48,15 @@ class NoCandidates(Exception):
     enter a chain on their own)."""
 
 
+class ShadowQuotaUnavailable(Exception):
+    """A ``decision_shadow`` call found no quota left for calibration traffic.
+    Shadow calls never try the next route: the job is deferred instead."""
+
+    def __init__(self, provider: str):
+        super().__init__(f"sin cuota de sombra en {provider}")
+        self.provider = provider
+
+
 class AllCandidatesFailed(Exception):
     def __init__(self, attempts: list["Attempt"]):
         super().__init__("ningún proveedor de decisión pudo contestar")
@@ -213,6 +222,23 @@ async def _register_questions(
             pass
 
 
+async def _enqueue_shadow(
+    session: AsyncSession, user_id: int, req: DecisionRequest, outcome: DecisionOutcome,
+) -> None:
+    """Shadow sampling after a good answer. Never breaks the response."""
+    try:
+        from app.decisions.shadow import maybe_enqueue_shadow  # shadow imports this module
+        settings = await SettingsRepository(session).get(user_id)
+        if await maybe_enqueue_shadow(session, user_id, req, outcome, settings) is not None:
+            await session.commit()
+    except Exception:  # noqa: BLE001
+        log.warning("decision shadow enqueue failed", exc_info=True)
+        try:
+            await session.rollback()
+        except Exception:  # noqa: BLE001
+            pass
+
+
 # ───────────── the loop ─────────────
 
 async def decide(
@@ -226,7 +252,12 @@ async def decide(
     principal: Optional[ChainEntry] = None,
     client_hash: Optional[str] = None,
 ) -> DecisionOutcome:
-    """Raises ``AllCandidatesFailed`` or ``ProviderError`` (CLIENT_ERROR stops)."""
+    """Raises ``AllCandidatesFailed`` or ``ProviderError`` (CLIENT_ERROR stops).
+
+    ``strategy="decision_shadow"`` (shadow sampling and batches) reserves with the
+    shadow functions, which keep room for real traffic, and raises
+    ``ShadowQuotaUnavailable`` instead of moving on to the next route.
+    """
     if principal is None:
         principal = resolve_principal(req.model, await effective_chain(session, user_id))
     keyed = await _keyed_providers(session, user_id)
@@ -238,6 +269,8 @@ async def decide(
     pricing_repo = PricingRepository(session)
     est_tokens = estimate_input_tokens(req)
     attempts: list[Attempt] = []
+    shadow = strategy == "decision_shadow"
+    dsettings = await SettingsRepository(session).get(user_id) if shadow else None
 
     def skip(provider: str, model: str, kind: Optional[str], detail: str, outcome: str) -> None:
         attempts.append(Attempt(provider, model, kind, detail))
@@ -255,11 +288,19 @@ async def decide(
                  "skipped_capability")
             continue
 
-        reservation = await rate_repo.try_reserve(
-            user_id, provider_name, dto.rpm_limit, dto.rpd_limit, kind="decision",
-        )
+        if dsettings is not None:
+            reservation = await rate_repo.try_reserve_shadow(
+                user_id, provider_name, "decision", dto.rpm_limit, dto.rpd_limit,
+                dsettings.shadow_max_share, dsettings.shadow_daily_cap,
+            )
+        else:
+            reservation = await rate_repo.try_reserve(
+                user_id, provider_name, dto.rpm_limit, dto.rpd_limit, kind="decision",
+            )
         if reservation is None:
             await session.commit()
+            if shadow:
+                raise ShadowQuotaUnavailable(provider_name)
             skip(provider_name, route_model, "rate_limited",
                  "sin cuota disponible o en cuarentena", "skipped_quota")
             continue
@@ -272,9 +313,12 @@ async def decide(
             units = _units(est_tokens, spec.units_per_million_input)
             if not await budget_repo.try_reserve(
                 user_id, provider_name, units, entry.daily_budget_units,
+                shadow=shadow, max_share=dsettings.shadow_max_share if dsettings else 1.0,
             ):
                 await rate_repo.rollback(reservation)
                 await session.commit()
+                if shadow:
+                    raise ShadowQuotaUnavailable(provider_name)
                 skip(provider_name, route_model, "quota_exhausted", BUDGET_EXHAUSTED, "skipped_budget")
                 continue
             reserved_units = units
@@ -295,7 +339,7 @@ async def decide(
                 )
                 settled = True
                 if reserved_units:
-                    await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units)
+                    await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units, shadow=shadow)
                 await usage_repo.record(UsageEvent(
                     provider=provider_name, model=route_model, strategy=strategy,
                     outcome=err.kind.value, latency_ms=latency_ms, client_hash=client_hash,
@@ -315,7 +359,7 @@ async def decide(
                 try:
                     await rate_repo.rollback(reservation)
                     if reserved_units:
-                        await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units)
+                        await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units, shadow=shadow)
                     await session.commit()
                 except Exception:  # noqa: BLE001
                     log.warning("decision reservation rollback failed",
@@ -328,7 +372,8 @@ async def decide(
             reservation, latency_ms, ok=True, prompt_tokens=in_tok, completion_tokens=out_tok,
         )
         if reserved_units and real_units != reserved_units:
-            await budget_repo.adjust(user_id, provider_name, budget_day, real_units - reserved_units)
+            await budget_repo.adjust(
+                user_id, provider_name, budget_day, real_units - reserved_units, shadow=shadow)
         cost: Optional[float] = 0.0
         if catalog.is_paid(provider_name, route_model):
             cost = await pricing_repo.compute_cost_usd(provider_name, route_model, in_tok, out_tok)
@@ -358,9 +403,12 @@ async def decide(
                 "raw_answers": None,
             },
         )
-        return DecisionOutcome(
+        outcome = DecisionOutcome(
             response=response, provider=provider_name, model=response.model,
             normalized=False, fallback_position=position, attempts=attempts,
         )
+        if strategy == "decision":
+            await _enqueue_shadow(session, user_id, req, outcome)
+        return outcome
 
     raise AllCandidatesFailed(attempts)

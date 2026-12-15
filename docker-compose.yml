@@ -40,6 +40,7 @@ services:
       FREEAI_CORS_ORIGINS: "${FREEAI_CORS_ORIGINS:-http://localhost:8000,http://127.0.0.1:8000}"
       FREEAI_MASTER_KEY: ${FREEAI_MASTER_KEY:-}
       FREEAI_ADMIN_TOKEN: ${FREEAI_ADMIN_TOKEN:-}
+      # FREEAI_DECISION_WORKER: "off"   # when running the freeai-worker service below
     volumes:
       - freeai_data:/app/backend/data
     ports:
@@ -50,6 +51,31 @@ services:
       - ALL
     mem_limit: 1g
     cpus: 2.0
+
+  # Standalone decision worker. To use it, set FREEAI_DECISION_WORKER=off on the
+  # `freeai` service above and uncomment this one (several replicas are fine).
+  # freeai-worker:
+  #   build:
+  #     context: .
+  #     dockerfile: backend/Dockerfile
+  #   restart: unless-stopped
+  #   command: python -m app.decisions.worker
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #   environment:
+  #     FREEAI_DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-freeai}:${POSTGRES_PASSWORD:-freeai_local_dev_not_for_production}@postgres:5432/${POSTGRES_DB:-freeai}
+  #     FREEAI_AUTO_MIGRATE: "false"
+  #     FREEAI_LOG_LEVEL: INFO
+  #     FREEAI_LOG_FORMAT: json
+  #     FREEAI_MASTER_KEY: ${FREEAI_MASTER_KEY:-}
+  #   volumes:
+  #     - freeai_data:/app/backend/data
+  #   security_opt:
+  #     - no-new-privileges:true
+  #   cap_drop:
+  #     - ALL
+  #   mem_limit: 512m
 
   prometheus:
     image: prom/prometheus:v2.54.1

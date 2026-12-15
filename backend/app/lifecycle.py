@@ -9,6 +9,7 @@ past route registrations.
 from __future__ import annotations
 
 import asyncio
+import os
 import sys
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
@@ -25,6 +26,9 @@ from .crypto import (
 )
 from .db import create_engine_and_sessionmaker, dispose_engine
 from .db.models import AppConfigRow
+from .decisions import jobs as decision_jobs
+from .decisions.questions_repo import QuestionsRepository
+from .decisions.worker import run_worker
 from .logging_config import get_logger
 from .metrics import purge_rows_total
 from .orchestrator import Orchestrator
@@ -170,9 +174,23 @@ async def lifespan(app: FastAPI):
 
     log.info("freeai_ready", providers=len(PROVIDER_REGISTRY))
     purge_task = asyncio.create_task(_periodic_purge(sessionmaker))
+    worker_stop = asyncio.Event()
+    worker_task = None
+    if settings.decision_worker == "inline":
+        worker_task = asyncio.create_task(run_worker(
+            sessionmaker, worker_id=f"inline-{os.getpid()}", stop=worker_stop))
     try:
         yield
     finally:
+        if worker_task is not None:
+            worker_stop.set()
+            worker_task.cancel()
+            try:
+                await worker_task
+            except asyncio.CancelledError:
+                pass
+            except Exception as exc:  # noqa: BLE001
+                log.error("decision_worker_crashed", error=str(exc))
         purge_task.cancel()
         try:
             await purge_task
@@ -237,6 +255,8 @@ async def _periodic_purge(sessionmaker) -> None:
                     "usage_events": await usage_repo.purge_older_than(86400 * 90),
                     "usage_daily_rollup": await usage_repo.purge_rollups_older_than(730),
                     "response_store": await ResponseStoreRepository(session).purge_expired(),
+                    "decision_jobs": await decision_jobs.purge_closed(session),
+                    "decision_samples": await QuestionsRepository(session).purge_samples(),
                 }
                 await session.commit()
                 if any(purged.values()):

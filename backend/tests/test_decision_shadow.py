@@ -1,0 +1,324 @@
+"""Shadow sampling, paid cap, deferral and the queue worker."""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+
+import httpx
+import pytest
+import pytest_asyncio
+from sqlalchemy import text
+
+from app.decisions import jobs, shadow, worker
+from app.decisions.fingerprint import fingerprint
+from app.decisions.questions_repo import QuestionsRepository
+from app.decisions.router_core import ChainEntry, DecisionOutcome
+from app.decisions.schema import DecisionRequest, DecisionResponse, Question, Usage, validate_answers
+from app.decisions.settings_repo import DecisionSettings, SettingsRepository
+from app.repositories.rate_repo import RateRepository
+from app.repositories.user_provider_repo import UserProviderRepository
+from app.repositories.user_repo import UserRepository
+
+from .decision_fakes import FakeState, default_answers, fake_decision_registry  # noqa: F401
+from .test_decisions_endpoint import _body, client, keys, uid  # noqa: F401
+
+PRINCIPAL = "clef-flash"   # cloudflare, free
+BACKUP = "d1.2"            # liquid, free route
+PAID = "jev-1.14"          # typesafe, paid
+
+
+def _req(**over) -> DecisionRequest:
+    body = {"model": PRINCIPAL, "state": "I was charged twice.",
+            "questions": {"q1": {"type": "noul", "instructions": "Is the customer upset?"}}}
+    body.update(over)
+    return DecisionRequest.model_validate(body)
+
+
+def _outcome(req: DecisionRequest, *, model=PRINCIPAL, position=0, reference=PRINCIPAL) -> DecisionOutcome:
+    answers = validate_answers(req, default_answers(req))
+    resp = DecisionResponse(
+        model=model, answers=answers, usage=Usage(input_tokens=10, output_tokens=0),
+        freeai={"provider": "cloudflare", "reference_model": reference, "fallback_position": position},
+    )
+    return DecisionOutcome(response=resp, provider="cloudflare", model=model,
+                           normalized=False, fallback_position=position)
+
+
+def _settings(*backups: str, **kw) -> DecisionSettings:
+    return DecisionSettings(chain=[ChainEntry(PRINCIPAL), *(ChainEntry(b) for b in backups)], **kw)
+
+
+@pytest_asyncio.fixture
+async def user_id(seeded_session):
+    uid_ = (await UserRepository(seeded_session).find_by_username("testadmin")).id
+    repo = UserProviderRepository(seeded_session)
+    await repo.upsert(uid_, "cloudflare", api_key="k-cf", extra={"account_id": "acc"})
+    await repo.upsert(uid_, "liquid", api_key="k-liquid")
+    await repo.upsert(uid_, "typesafe", api_key="k-ts")
+    await seeded_session.commit()
+    return uid_
+
+
+async def _job_row(session, job_id):
+    return (await session.execute(
+        text("SELECT * FROM decision_jobs WHERE id=:i"), {"i": job_id})).mappings().one()
+
+
+async def _enqueue(session, user_id, *backups: str, req=None) -> int:
+    req = req or _req()
+    job_id = await shadow.maybe_enqueue_shadow(
+        session, user_id, req, _outcome(req), _settings(*backups), rng=lambda: 0.0)
+    await session.commit()
+    assert job_id is not None
+    return job_id
+
+
+async def _claim_one(session, worker_id="w1") -> jobs.Job:
+    [job] = await jobs.claim(session, worker_id)
+    await session.commit()
+    return job
+
+
+async def _run(session, job, client_, worker_id="w1") -> dict:
+    result = await shadow.run_shadow_job(session, job, client=client_, worker_id=worker_id)
+    await session.commit()
+    return result
+
+
+@pytest_asyncio.fixture
+async def http():
+    async with httpx.AsyncClient() as c:
+        yield c
+
+
+# ───────────── enqueue decision ─────────────
+
+async def test_learning_rate_then_maintenance(session, user_id):
+    req = _req()
+    settings = _settings(BACKUP, shadow_rate=0.10, shadow_target=500, shadow_maintenance_rate=0.01)
+    out = _outcome(req)
+    assert await shadow.maybe_enqueue_shadow(session, user_id, req, out, settings, rng=lambda: 0.05)
+    assert await shadow.maybe_enqueue_shadow(session, user_id, req, out, settings, rng=lambda: 0.5) is None
+
+    fp = fingerprint(req.questions["q1"])
+    pair = ({"type": "noul", "noul": 0.5}, {"type": "noul", "noul": 0.4})
+    await QuestionsRepository(session).add_samples(user_id, fp, PRINCIPAL, BACKUP, [pair] * 500, "shadow")
+    await session.commit()
+    assert await shadow.maybe_enqueue_shadow(session, user_id, req, out, settings, rng=lambda: 0.05) is None
+    assert await shadow.maybe_enqueue_shadow(session, user_id, req, out, settings, rng=lambda: 0.005)
+
+
+async def test_payload_shape(session, user_id):
+    job_id = await _enqueue(session, user_id, BACKUP)
+    p = (await _job_row(session, job_id))["payload"]
+    assert set(p) == {"state", "questions", "reference_model", "ref_answers", "candidates"}
+    assert p["reference_model"] == PRINCIPAL
+    assert p["candidates"] == [{"model": BACKUP, "providers": None}]
+    assert p["ref_answers"]["q1"]["type"] == "noul"
+
+
+async def test_no_shadow_when_fallback_answered(session, user_id):
+    req = _req()
+    out = _outcome(req, model="d1.2", position=1)
+    assert await shadow.maybe_enqueue_shadow(
+        session, user_id, req, out, _settings(BACKUP), rng=lambda: 0.0) is None
+
+
+async def test_no_shadow_for_non_normalizable(session, user_id):
+    req = _req(questions={"q1": {"type": "box", "instructions": "where?"}})
+    out = _outcome(req)
+    assert await shadow.maybe_enqueue_shadow(
+        session, user_id, req, out, _settings(BACKUP), rng=lambda: 0.0) is None
+
+
+async def test_no_shadow_without_backups(session, user_id):
+    req = _req()
+    assert await shadow.maybe_enqueue_shadow(
+        session, user_id, req, _outcome(req), _settings(), rng=lambda: 0.0) is None
+
+
+# ───────────── running a shadow job ─────────────
+
+async def test_shadow_job_stores_samples_and_clears_payload(
+        session, user_id, fake_decision_registry, http):
+    req = _req(questions={
+        "q1": {"type": "noul", "instructions": "Upset?"},
+        "q2": {"type": "noul", "instructions": "Refund asked?"}})
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP)])
+    await session.commit()
+    job_id = await _enqueue(session, user_id, BACKUP, req=req)
+    job = await _claim_one(session)
+    result = await _run(session, job, http)
+    assert result == {"samples": 2, "skipped": {}}
+    await jobs.finish(session, job.id, result, worker_id="w1")
+    await session.commit()
+
+    row = await _job_row(session, job_id)
+    assert row["status"] == "done" and row["payload"] is None
+    repo = QuestionsRepository(session)
+    for q in req.questions.values():
+        assert await repo.count_samples(user_id, fingerprint(q), PRINCIPAL, BACKUP) == 1
+    usage = (await session.execute(text(
+        "SELECT strategy, provider_name, model FROM usage_events"))).all()
+    assert [tuple(r) for r in usage] == [("decision_shadow", "liquid", "d1.2")]
+    assert [c.provider for c in fake_decision_registry.calls] == ["liquid"]
+
+
+async def test_shadow_defers_without_quota(session, user_id, fake_decision_registry, http, monkeypatch):
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP)])
+    await session.commit()
+    job_id = await _enqueue(session, user_id, BACKUP)
+
+    async def refuse(self, *a, **k):
+        return None
+    monkeypatch.setattr(RateRepository, "try_reserve_shadow", refuse)
+
+    job = await _claim_one(session)
+    result = await _run(session, job, http)
+    assert result["samples"] == 0 and "deferred" in result
+    row = await _job_row(session, job_id)
+    assert row["status"] == "queued" and row["attempts"] == 0 and row["worker_id"] is None
+    delta = (row["run_after"] - dt.datetime.now(dt.timezone.utc)).total_seconds()
+    assert 14 * 60 < delta <= 15 * 60
+    assert fake_decision_registry.calls == []
+
+
+async def test_paid_candidate_needs_cap(session, user_id, fake_decision_registry, http):
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(PAID)])
+    await session.commit()
+    job_id = await _enqueue(session, user_id, PAID)
+
+    job = await _claim_one(session)
+    result = await _run(session, job, http)
+    assert "deferred" in result and fake_decision_registry.calls == []
+    row = await _job_row(session, job_id)
+    now = dt.datetime.now(dt.timezone.utc)
+    nxt = dt.datetime(now.year + (now.month == 12), now.month % 12 + 1, 1, tzinfo=dt.timezone.utc)
+    assert row["status"] == "queued" and row["run_after"] == nxt and row["last_error"] == "tope de pago"
+
+    await SettingsRepository(session).put(user_id, paid_calibration_cap_usd=1.0)
+    await session.execute(text("UPDATE decision_jobs SET run_after = now() WHERE id=:i"), {"i": job_id})
+    await session.commit()
+    job = await _claim_one(session)
+    result = await _run(session, job, http)
+    assert result == {"samples": 1, "skipped": {}}
+    assert [c.provider for c in fake_decision_registry.calls] == ["typesafe"]
+
+
+async def test_paid_cap_counts_month_spend(session, user_id, fake_decision_registry, http):
+    await SettingsRepository(session).put(
+        user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(PAID)], paid_calibration_cap_usd=1.0)
+    await session.execute(text(
+        "INSERT INTO usage_events (occurred_at, provider_name, model, strategy, outcome, latency_ms, "
+        "user_id, cost_usd) VALUES (extract(epoch from now()), 'typesafe', 'jev-1.14', "
+        "'decision_shadow', 'success', 1, :u, 1.5)"), {"u": user_id})
+    await session.commit()
+    assert await shadow.month_paid_spend(session, user_id) == 1.5
+    await _enqueue(session, user_id, PAID)
+    job = await _claim_one(session)
+    assert "deferred" in await _run(session, job, http)
+    assert fake_decision_registry.calls == []
+
+
+async def test_removed_candidate_finishes_done(session, user_id, fake_decision_registry, http):
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP)])
+    await session.commit()
+    job_id = await _enqueue(session, user_id, BACKUP)
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL)])
+    await session.commit()
+
+    job = await _claim_one(session)
+    result = await _run(session, job, http)
+    assert result == {"samples": 0, "skipped": {BACKUP: "candidate_unavailable"}}
+    await jobs.finish(session, job.id, result, worker_id="w1")
+    await session.commit()
+    row = await _job_row(session, job_id)
+    assert row["status"] == "done" and row["result"]["skipped"] == {BACKUP: "candidate_unavailable"}
+    assert fake_decision_registry.calls == []
+
+
+async def test_deferral_keeps_finished_candidates_out_of_payload(
+        session, user_id, fake_decision_registry, http, monkeypatch):
+    await SettingsRepository(session).put(
+        user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP), ChainEntry(PAID)])
+    await session.commit()
+    job_id = await _enqueue(session, user_id, BACKUP, PAID)
+    job = await _claim_one(session)
+    result = await _run(session, job, http)       # cap 0: BACKUP runs, PAID defers
+    assert result["samples"] == 1 and "deferred" in result
+    row = await _job_row(session, job_id)
+    assert row["status"] == "queued"
+    assert [c["model"] for c in row["payload"]["candidates"]] == [PAID]
+
+
+# ───────────── worker loop ─────────────
+
+async def test_worker_loop_processes_and_stops(sessionmaker, session, user_id, fake_decision_registry):
+    await SettingsRepository(session).put(user_id, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP)])
+    await session.commit()
+    job_id = await _enqueue(session, user_id, BACKUP)
+
+    stop = asyncio.Event()
+    task = asyncio.create_task(worker.run_worker(
+        sessionmaker, worker_id="wk", poll_seconds=0.05, stop=stop))
+    try:
+        for _ in range(200):
+            async with sessionmaker() as s:
+                row = await _job_row(s, job_id)
+            if row["status"] == "done":
+                break
+            await asyncio.sleep(0.05)
+    finally:
+        stop.set()
+        await asyncio.wait_for(task, 10)
+    assert row["status"] == "done" and row["payload"] is None and row["result"]["samples"] == 1
+
+
+async def test_worker_fails_job_on_exception(sessionmaker, session, user_id, monkeypatch):
+    job_id = await jobs.enqueue(session, user_id, "shadow", {"state": "x"})
+    await session.commit()
+    stop = asyncio.Event()
+    task = asyncio.create_task(worker.run_worker(
+        sessionmaker, worker_id="wk", poll_seconds=0.05, stop=stop))
+    try:
+        for _ in range(200):
+            async with sessionmaker() as s:
+                row = await _job_row(s, job_id)
+            if row["last_error"]:
+                break
+            await asyncio.sleep(0.05)
+    finally:
+        stop.set()
+        await asyncio.wait_for(task, 10)
+    assert row["status"] == "queued" and row["attempts"] == 1 and row["last_error"]
+
+
+# ───────────── real traffic is never affected ─────────────
+
+async def test_shadow_enqueued_after_real_request(client, keys, uid, sessionmaker, fake_decision_registry):
+    async with sessionmaker() as s:
+        await SettingsRepository(s).put(
+            uid, chain=[ChainEntry("jev-1.14"), ChainEntry("clef-flash")], shadow_rate=1.0)
+        await s.commit()
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200, r.text
+    async with sessionmaker() as s:
+        rows = (await s.execute(text("SELECT kind, payload FROM decision_jobs"))).all()
+    assert [x.kind for x in rows] == ["shadow"]
+    assert rows[0].payload["candidates"] == [{"model": "clef-flash", "providers": None}]
+
+
+async def test_shadow_failure_never_breaks_response(
+        client, keys, uid, sessionmaker, fake_decision_registry, monkeypatch):
+    async with sessionmaker() as s:
+        await SettingsRepository(s).put(
+            uid, chain=[ChainEntry("jev-1.14"), ChainEntry("clef-flash")], shadow_rate=1.0)
+        await s.commit()
+
+    async def boom(*a, **k):
+        raise RuntimeError("queue down")
+    monkeypatch.setattr(jobs, "enqueue", boom)
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200, r.text
+    async with sessionmaker() as s:
+        assert (await s.execute(text("SELECT count(*) FROM decision_jobs"))).scalar_one() == 0

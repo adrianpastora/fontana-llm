@@ -1,0 +1,122 @@
+"""Queue worker for decision jobs (spec 5.6). Runs inline in the API or standalone
+(``python -m app.decisions.worker``).
+
+One session per job, a commit after every transition. An exception in a job rolls
+its session back and then fails the job in a fresh transaction (``jobs.fail``
+applies the backoff / dead-letter rules).
+"""
+from __future__ import annotations
+
+import asyncio
+import datetime as dt
+import time
+from typing import Any, Awaitable, Callable, Optional
+
+import httpx
+
+from app.decisions import jobs, shadow
+from app.logging_config import get_logger
+from app.metrics import (
+    decision_jobs_dead, decision_jobs_queued, decision_oldest_job_age_seconds,
+)
+
+log = get_logger("freeai.decisions.worker")
+
+REFIT_INTERVAL_S = 3600.0
+_ERROR_MAX = 500
+
+Handler = Callable[..., Awaitable[dict]]
+
+# Task 13 adds "refit".
+HANDLERS: dict[str, Handler] = {
+    "shadow": shadow.run_shadow_job,
+    "batch_item": shadow.run_batch_item,
+}
+
+
+async def schedule_hourly_refits(sessionmaker) -> None:
+    """No-op until Task 13 (calibration refits)."""
+    return None
+
+
+async def _update_gauges(session) -> None:
+    st = await jobs.stats(session)
+    decision_jobs_queued.set(st["queued"])
+    decision_jobs_dead.set(st["dead"])
+    decision_oldest_job_age_seconds.set(st["oldest_queued_age_s"])
+
+
+async def _process(sessionmaker, job: jobs.Job, client: httpx.AsyncClient, worker_id: str) -> None:
+    handler = HANDLERS.get(job.kind)
+    try:
+        async with sessionmaker() as session:
+            if handler is None:
+                raise ValueError(f"tipo de trabajo desconocido: {job.kind}")
+            result = await handler(session, job, client=client, worker_id=worker_id)
+            if not (result or {}).get("deferred"):  # a deferral already requeued the job
+                await jobs.finish(session, job.id, result, worker_id=worker_id)
+            await session.commit()
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        log.warning("decision_job_failed", job_id=job.id, kind=job.kind, error=str(exc))
+        async with sessionmaker() as session:  # the failed session was rolled back on exit
+            await jobs.fail(session, job, (str(exc) or type(exc).__name__)[:_ERROR_MAX],
+                            worker_id=worker_id)
+            await session.commit()
+
+
+async def _release(sessionmaker, pending: list[jobs.Job], worker_id: str) -> None:
+    """Shutdown with claimed jobs left: hand them back without spending an attempt."""
+    async with sessionmaker() as session:
+        for job in pending:
+            await jobs.defer(session, job.id, dt.datetime.now(dt.timezone.utc),
+                             "worker detenido", worker_id=worker_id)
+        await session.commit()
+
+
+async def _sleep_or_stop(stop: asyncio.Event, seconds: float) -> None:
+    try:
+        await asyncio.wait_for(stop.wait(), seconds)
+    except asyncio.TimeoutError:
+        pass
+
+
+async def run_worker(sessionmaker, *, worker_id: str, batch_size: int = 10,
+                     poll_seconds: float = 2.0, stop: asyncio.Event) -> None:
+    last_refit = time.monotonic()
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+        while not stop.is_set():
+            try:
+                async with sessionmaker() as session:
+                    claimed = await jobs.claim(session, worker_id, batch_size)
+                    await session.commit()
+                    await _update_gauges(session)
+                    await session.commit()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001
+                log.error("decision_worker_claim_failed", error=str(exc))
+                await _sleep_or_stop(stop, poll_seconds)
+                continue
+
+            for i, job in enumerate(claimed):
+                if stop.is_set():
+                    await _release(sessionmaker, claimed[i:], worker_id)
+                    break
+                await _process(sessionmaker, job, client, worker_id)
+
+            if time.monotonic() - last_refit >= REFIT_INTERVAL_S:
+                last_refit = time.monotonic()
+                try:
+                    await schedule_hourly_refits(sessionmaker)
+                except Exception as exc:  # noqa: BLE001
+                    log.error("decision_refit_schedule_failed", error=str(exc))
+
+            if not claimed:
+                await _sleep_or_stop(stop, poll_seconds)
+
+
+if __name__ == "__main__":  # python -m app.decisions.worker
+    from app.decisions.__main__ import main
+    main()

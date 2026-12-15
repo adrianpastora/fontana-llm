@@ -31,6 +31,7 @@ def event_loop_policy():
 os.environ.setdefault("FREEAI_ADMIN_TOKEN", "adm_test_token")
 os.environ.setdefault("FREEAI_MASTER_KEY", "test-master-key-do-not-use-in-prod")
 os.environ.setdefault("FREEAI_AUTO_MIGRATE", "false")
+os.environ.setdefault("FREEAI_DECISION_WORKER", "off")
 os.environ.pop("FREEAI_REQUIRE_AUTH", None)
 
 

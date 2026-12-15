@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 from functools import lru_cache
 from pathlib import Path
-from typing import Optional
+from typing import Literal, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,6 +34,10 @@ class Settings(BaseSettings):
         default=True,
         description="Run alembic upgrade head on startup",
     )
+
+    # Decision queue worker: "inline" runs it inside the API; "off" leaves it to
+    # a standalone `python -m app.decisions.worker` process.
+    decision_worker: Literal["inline", "off"] = "inline"
 
     # Auth
     admin_token: Optional[str] = None
