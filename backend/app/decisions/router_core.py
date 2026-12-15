@@ -103,7 +103,7 @@ async def default_chain(session: AsyncSession, user_id: int) -> list[ChainEntry]
     """First catalog decision model the user has a keyed route for."""
     keyed = await _keyed_providers(session, user_id)
     for canon in known_canonicals():
-        if any(p in keyed for p, _ in catalog.decision_routes(canon)):
+        if candidate_routes(ChainEntry(canon), keyed):
             return [ChainEntry(canon)]
     return []
 
@@ -132,11 +132,16 @@ def resolve_principal(model_field: Optional[str], chain: list[ChainEntry]) -> Ch
 
 
 def candidate_routes(entry: ChainEntry, keyed: dict) -> list[tuple[str, str]]:
-    routes = [r for r in catalog.decision_routes(entry.model) if r[0] in keyed]
+    """Routes to call, in order. A paid route only enters when named in
+    ``entry.providers``, or when the model has no free route at all in the
+    catalog (the user chose a paid-only model)."""
+    all_routes = catalog.decision_routes(entry.model)
+    routes = [r for r in all_routes if r[0] in keyed]
     if entry.providers is not None:
         return [r for r in routes if r[0] in entry.providers]
-    free = [r for r in routes if not catalog.is_paid(*r)]
-    return free or routes
+    if any(not catalog.is_paid(*r) for r in all_routes):
+        return [r for r in routes if not catalog.is_paid(*r)]
+    return routes
 
 
 # ───────────── estimation and cost ─────────────

@@ -295,6 +295,29 @@ async def test_decision_rate_kind_isolated_from_chat(client, keys, fake_decision
 # ───────────── auth, models ─────────────
 
 @pytest.mark.asyncio
+async def test_paid_only_key_not_used_unprompted(client, seeded_session, uid, fake_decision_registry):
+    """Only an OpenRouter key: clef-flash (free route = Cloudflare) must not use the paid route."""
+    await UserProviderRepository(seeded_session).upsert(uid, "openrouter", api_key="k")
+    await seeded_session.commit()
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="clef-flash"))
+    assert r.status_code == 503
+    assert r.json()["detail"]["attempts"] == []
+    assert fake_decision_registry.calls == []
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="d1.2"))
+    assert r.status_code == 503 and fake_decision_registry.calls == []
+    # default chain skips clef-flash / d1.2 (they have a free route); jev-1.14 is
+    # paid-only in the catalog, so its keyed OpenRouter route is a valid default.
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="freeai"))
+    assert r.status_code == 200 and r.json()["freeai"]["reference_model"] == "jev-1.14"
+    assert [c.model for c in fake_decision_registry.calls] == ["typesafe/jev-1.14"]
+    names = [m["name"] for m in (await client.get("/typesafe/v1/models")).json()["models"]]
+    assert "clef-flash" not in names and "d1.2" not in names
+    # an explicit route id names the paid route: allowed
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="cloudflare/clef-flash"))
+    assert r.status_code == 200 and r.json()["freeai"]["provider"] == "openrouter"
+
+
+@pytest.mark.asyncio
 async def test_requires_client_key(client, keys, fake_decision_registry):
     r = await client.post("/typesafe/v1/systemone", json=_body(), headers={"Authorization": "Bearer bad"})
     assert r.status_code == 401

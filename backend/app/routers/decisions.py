@@ -16,7 +16,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ..db import get_session
 from ..decisions import router_core
 from ..decisions.schema import DecisionRequest, parse_controls
-from ..providers import ErrorKind, ProviderError, catalog
+from ..providers import ProviderError
 from ..security import require_client
 from ._common import require_user_id, status_for_kind
 
@@ -110,7 +110,7 @@ async def list_models(
             "release_date": _RELEASE_DATE,
         }
         for canon in router_core.known_canonicals()
-        if any(p in keyed for p, _ in catalog.decision_routes(canon))
+        if router_core.candidate_routes(router_core.ChainEntry(canon), keyed)
     ]
     models += [
         {"name": "freeai", "description": "Modelo principal configurado en FreeAI.",
