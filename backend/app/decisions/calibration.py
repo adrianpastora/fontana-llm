@@ -24,12 +24,9 @@ def _num(v: Any) -> Optional[float]:
 
 def pav(xs: list[float], ys: list[float]) -> Knots:
     """Increasing isotonic regression (stack-of-blocks PAV). One knot per block:
-    mean x and mean y of its samples; x ties are grouped first."""
-    pairs = []
-    for x, y in zip(xs, ys):
-        cx, cy = _num(x), _num(y)
-        if cx is not None and cy is not None:
-            pairs.append((cx, cy))
+    mean x and mean y of its samples; x ties are grouped first. Generic: no
+    clamping or NaN handling (callers do that)."""
+    pairs = [(float(x), float(y)) for x, y in zip(xs, ys)]
     if not pairs:
         return []
     pairs.sort(key=lambda p: p[0])

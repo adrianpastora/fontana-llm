@@ -30,6 +30,10 @@ def test_pav_already_monotone():
 
 
 def test_pav_pools_violation():
+    assert pav([0, 1, 2], [1, 0, 2]) == [(0.5, 0.5), (2, 2)]
+
+
+def test_pav_pools_violation_unit_range():
     assert pav([0, .5, 1], [.8, .2, 1]) == [(0.25, 0.5), (1, 1)]
 
 
@@ -175,9 +179,9 @@ def test_gates_messages():
 
 
 def test_out_of_range_inputs_clamped():
-    assert pav([-0.0, 1.0000002], [0.0, 1.0000002]) == [(0.0, 0.0), (1.0, 1.0)]
     assert apply_curve([(0.0, 0.0), (1.0, 1.0)], 1.0000002) == 1.0
     assert apply_curve([(0.0, 0.0), (1.0, 1.0)], -0.0) == 0.0
-    assert pav([0.1, math.nan, 0.9], [0.2, 0.5, 0.8]) == [(0.1, 0.2), (0.9, 0.8)]
+    nan = [S(noul(0.1), noul(0.2), 0), S(noul(math.nan), noul(0.5), 1), S(noul(0.9), noul(0.8), 2)]
+    assert fit_question("noul", nan)["_"] == [(0.2, 0.1), (0.8, 0.9)]
     knots = fit_question("noul", [S(noul(1.0000002), noul(-0.0))])
     assert 0.0 <= knots["_"][0][1] <= 1.0
