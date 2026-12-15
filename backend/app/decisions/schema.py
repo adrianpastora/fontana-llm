@@ -134,3 +134,79 @@ def is_normalizable(req: DecisionRequest) -> bool:
     if req.assets:
         return False
     return all(q.type in NORMALIZABLE_TYPES for q in req.questions.values())
+
+
+# ─── provider answer validation ───
+_EPS = 1e-6
+
+
+def validate_answers(req: DecisionRequest, answers: dict) -> dict:
+    """Check a provider's answers against the request and clean them up.
+
+    Raises ``ProviderError(kind=PARSING)`` when a question has no answer, the
+    type differs, a ``choice`` mentions an option that does not exist, a value
+    is NaN / not a number, or a value is outside [0, 1] by more than 1e-6.
+    Values within the tolerance are clipped, and the ``probabilities`` of
+    ``choice`` and ``score`` are rescaled to sum 1. Unknown question types
+    (e.g. ``box``) pass through untouched. Returns new dicts; the input is
+    not modified. Only the requested question ids are returned.
+    """
+    # Lazy: providers/__init__ imports the adapters, which import this module.
+    from ..providers.base import ErrorKind, ProviderError
+
+    def bad(msg: str):
+        return ProviderError("decision", msg, kind=ErrorKind.PARSING)
+
+    def num(qid: str, field: str, v: Any, lo: float = 0.0, hi: float = 1.0) -> float:
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (
+            float("inf"), float("-inf")
+        ):
+            raise bad(f"'{qid}': {field} no es un número válido")
+        if v < lo - _EPS or v > hi + _EPS:
+            raise bad(f"'{qid}': {field} fuera de rango")
+        return min(max(float(v), lo), hi)
+
+    def probs(qid: str, raw: Any, allowed: Optional[list[str]]) -> dict[str, float]:
+        if not isinstance(raw, dict) or not raw:
+            raise bad(f"'{qid}': faltan las probabilidades")
+        if allowed is not None:
+            extra = [k for k in raw if k not in allowed]
+            if extra:
+                raise bad(f"'{qid}': opción desconocida {extra[0]!r}")
+        clean = {str(k): num(qid, f"probabilidad {k}", v) for k, v in raw.items()}
+        if allowed is not None:
+            clean = {k: clean.get(k, 0.0) for k in allowed}
+        total = sum(clean.values())
+        if total <= 0:
+            raise bad(f"'{qid}': las probabilidades suman 0")
+        return {k: v / total for k, v in clean.items()}
+
+    out: dict[str, Any] = {}
+    for qid, q in req.questions.items():
+        if not isinstance(answers, dict) or qid not in answers:
+            raise bad(f"falta la respuesta de '{qid}'")
+        a = answers[qid]
+        if q.type not in NORMALIZABLE_TYPES:
+            out[qid] = a
+            continue
+        if not isinstance(a, dict) or a.get("type") != q.type:
+            raise bad(f"'{qid}': el tipo no coincide (esperado {q.type})")
+        a = dict(a)
+        if q.type == "noul":
+            a["noul"] = num(qid, "noul", a.get("noul"))
+        elif q.type == "choice":
+            options = list(q.criteria) if isinstance(q.criteria, dict) and q.criteria else None
+            a["probabilities"] = probs(qid, a.get("probabilities"), options)
+            if a.get("choice") not in a["probabilities"]:
+                raise bad(f"'{qid}': opción desconocida {a.get('choice')!r}")
+            a["confidence"] = num(qid, "confidence", a.get("confidence"))
+        else:  # score
+            levels = None
+            if isinstance(q.criteria, list) and q.criteria:
+                levels = [str(i) for i in range(len(q.criteria))]
+            a["probabilities"] = probs(qid, a.get("probabilities"), levels)
+            top = float(len(q.criteria) - 1) if levels else 9.0
+            a["score"] = num(qid, "score", a.get("score"), 0.0, max(top, 9.0))
+            a["confidence"] = num(qid, "confidence", a.get("confidence"))
+        out[qid] = a
+    return out

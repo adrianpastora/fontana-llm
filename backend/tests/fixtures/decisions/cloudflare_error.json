@@ -1,0 +1,15 @@
+{
+  "_synthetic": true,
+  "status": 400,
+  "body": {
+    "success": false,
+    "result": null,
+    "errors": [
+      {
+        "code": 5006,
+        "message": "Invalid request body"
+      }
+    ],
+    "messages": []
+  }
+}

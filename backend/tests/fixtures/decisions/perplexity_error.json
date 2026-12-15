@@ -1,0 +1,10 @@
+{
+  "_synthetic": true,
+  "status": 400,
+  "body": {
+    "error": {
+      "message": "Invalid request body",
+      "type": "invalid_request_error"
+    }
+  }
+}
