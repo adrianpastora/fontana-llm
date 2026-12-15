@@ -132,6 +132,9 @@ def main() -> int:
 
         print(f"\n[{name}] {len(upstream)} models upstream")
         for m in entry.models:
+            if "chat" not in m.capabilities:
+                print(f"  skip    {m.id}  (decision route, not checked against chat /models)")
+                continue
             ok = m.id in upstream
             flag = "ok     " if ok else "MISSING"
             role = "default" if m.id == entry.default_model else (
