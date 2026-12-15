@@ -54,6 +54,22 @@ orchestrator_fallbacks_total = Counter(
     ["from_provider", "to_provider"],
 )
 
+# Decision (System One) traffic
+decision_requests_total = Counter(
+    "freeai_decision_requests_total",
+    "Decision route attempts and their outcome",
+    ["provider", "model", "outcome"],  # outcome: success | <ErrorKind> | skipped_capability | skipped_quota | skipped_budget
+)
+decision_fallbacks_total = Counter(
+    "freeai_decision_fallbacks_total",
+    "Answers served by a different model than the reference one",
+    ["reference_model", "candidate_model"],
+)
+decision_conversions_total = Counter(
+    "freeai_decision_conversions_total",
+    "Answers converted through a calibration map",
+)
+
 
 purge_rows_total = Counter(
     "freeai_purged_rows_total",

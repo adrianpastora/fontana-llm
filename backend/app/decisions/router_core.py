@@ -1,0 +1,319 @@
+"""Decision router: pick who answers a System One request and call them.
+
+Task 7 scope: pass-through only. The candidates are the routes of the
+principal model; routes to the same canonical model replace each other
+without any calibration map (spec 5.4).
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import math
+import time
+from dataclasses import dataclass, field
+from typing import Optional
+
+import httpx
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.decisions.capabilities import supports
+from app.decisions.schema import (
+    DecisionRequest, DecisionResponse, FreeAIControls, Usage, validate_answers,
+)
+from app.logging_config import get_logger
+from app.metrics import decision_requests_total
+from app.providers import build_decision_provider, catalog
+from app.providers.base import ErrorKind, ProviderError, estimate_tokens, quarantine_seconds_for
+from app.repositories import PricingRepository, RateRepository, UsageRepository
+from app.repositories.budget_repo import BudgetRepository
+from app.repositories.usage_repo import UsageEvent
+from app.repositories.user_provider_repo import UserProviderRepository
+
+log = get_logger("freeai.decisions")
+
+FREEAI_ALIASES = ("", "freeai", "freeai-decide")
+JEV_FALLBACK = "jev-1.14"
+BUDGET_EXHAUSTED = "presupuesto diario agotado"
+
+
+class UnknownModel(ValueError):
+    """The ``model`` field names nothing we serve."""
+
+
+class AllCandidatesFailed(Exception):
+    def __init__(self, attempts: list["Attempt"]):
+        super().__init__("ningún proveedor de decisión pudo contestar")
+        self.attempts = attempts
+
+
+@dataclass
+class ChainEntry:
+    """``model`` is a canonical id. ``providers=None`` means "every free route
+    the user has a key for" (or all keyed routes if the model has no free one)."""
+    model: str
+    providers: Optional[list[str]] = None
+
+
+@dataclass
+class Attempt:
+    provider: str
+    model: str
+    error_kind: Optional[str]
+    detail: str
+
+
+@dataclass
+class DecisionOutcome:
+    response: DecisionResponse
+    provider: str
+    model: str
+    normalized: bool
+    fallback_position: int
+    attempts: list[Attempt] = field(default_factory=list)
+
+
+# ───────────── catalog helpers ─────────────
+
+def _all_decision_models() -> list[tuple[str, str, str]]:
+    """``(provider, route_model_id, canonical)`` in catalog order."""
+    return [
+        (name, m.id, m.canonical or m.id)
+        for name, entry in catalog.CATALOG.items()
+        for m in catalog.decision_models(name)
+    ]
+
+
+def known_canonicals() -> list[str]:
+    seen: list[str] = []
+    for _, _, canon in _all_decision_models():
+        if canon not in seen:
+            seen.append(canon)
+    return seen
+
+
+async def _keyed_providers(session: AsyncSession, user_id: int) -> dict:
+    return {
+        d.provider_name: d
+        for d in await UserProviderRepository(session).list_for_user(user_id)
+        if d.api_key and d.enabled
+    }
+
+
+async def default_chain(session: AsyncSession, user_id: int) -> list[ChainEntry]:
+    """First catalog decision model the user has a keyed route for."""
+    keyed = await _keyed_providers(session, user_id)
+    for canon in known_canonicals():
+        if any(p in keyed for p, _ in catalog.decision_routes(canon)):
+            return [ChainEntry(canon)]
+    return []
+
+
+def resolve_principal(model_field: Optional[str], chain: list[ChainEntry]) -> ChainEntry:
+    m = (model_field or "").strip()
+    if m in FREEAI_ALIASES:
+        if not chain:
+            raise UnknownModel("no hay ningún modelo de decisión configurado")
+        return chain[0]
+    if m == "jev-latest":
+        return next((e for e in chain if e.model.startswith("jev-")), ChainEntry(JEV_FALLBACK))
+    # An exact route id (e.g. the OpenRouter route "typesafe/jev-1.14").
+    for provider, route_id, canon in _all_decision_models():
+        if route_id == m and route_id != canon:
+            return ChainEntry(canon, [provider])
+    if m in known_canonicals():
+        return ChainEntry(m)
+    # "<provider>/<model>" with a direct decision provider.
+    if "/" in m:
+        prefix, _, rest = m.partition("/")
+        for provider, route_id, canon in _all_decision_models():
+            if provider == prefix and rest in (route_id, canon):
+                return ChainEntry(canon, [provider])
+    raise UnknownModel(f"modelo desconocido: {m}")
+
+
+def candidate_routes(entry: ChainEntry, keyed: dict) -> list[tuple[str, str]]:
+    routes = [r for r in catalog.decision_routes(entry.model) if r[0] in keyed]
+    if entry.providers is not None:
+        return [r for r in routes if r[0] in entry.providers]
+    free = [r for r in routes if not catalog.is_paid(*r)]
+    return free or routes
+
+
+# ───────────── estimation and cost ─────────────
+
+def estimate_input_tokens(req: DecisionRequest) -> int:
+    instr = " ".join(str(q.instructions) for q in req.questions.values() if q.instructions)
+    return max(1, estimate_tokens(json.dumps(req.state) + instr))
+
+
+def _units(tokens: int, per_million: Optional[int]) -> int:
+    if not per_million:
+        return 0
+    return max(1, math.ceil(tokens * per_million / 1_000_000))
+
+
+def _route_spec(provider: str, model_id: str):
+    return next((m.decision for m in catalog.decision_models(provider) if m.id == model_id), None)
+
+
+def _quarantine(err: ProviderError) -> Optional[float]:
+    q = quarantine_seconds_for(err)
+    if err.kind == ErrorKind.SERVER_ERROR:
+        return 60
+    if err.kind == ErrorKind.NETWORK:
+        return 30
+    return q
+
+
+def _short_model(model: str) -> str:
+    return model.rsplit("/", 1)[-1]
+
+
+# ───────────── the loop ─────────────
+
+async def decide(
+    session: AsyncSession,
+    user_id: int,
+    req: DecisionRequest,
+    controls: FreeAIControls,
+    *,
+    client: httpx.AsyncClient,
+    strategy: str = "decision",
+    principal: Optional[ChainEntry] = None,
+    client_hash: Optional[str] = None,
+) -> DecisionOutcome:
+    """Raises ``AllCandidatesFailed`` or ``ProviderError`` (CLIENT_ERROR stops)."""
+    if principal is None:
+        principal = resolve_principal(req.model, await default_chain(session, user_id))
+    keyed = await _keyed_providers(session, user_id)
+    routes = candidate_routes(principal, keyed)
+
+    rate_repo = RateRepository(session)
+    budget_repo = BudgetRepository(session)
+    usage_repo = UsageRepository(session)
+    pricing_repo = PricingRepository(session)
+    est_tokens = estimate_input_tokens(req)
+    attempts: list[Attempt] = []
+
+    def skip(provider: str, model: str, kind: Optional[str], detail: str, outcome: str) -> None:
+        attempts.append(Attempt(provider, model, kind, detail))
+        decision_requests_total.labels(provider=provider, model=principal.model, outcome=outcome).inc()
+
+    for position, (provider_name, route_model) in enumerate(routes):
+        dto = keyed[provider_name]
+        ok, reason = supports(provider_name, route_model, req)
+        if not ok:
+            skip(provider_name, route_model, "unsupported", reason or "no admitido", "skipped_capability")
+            continue
+        provider = build_decision_provider(provider_name, dto.api_key, dto.default_model, dto.extra)
+        if provider is None:
+            skip(provider_name, route_model, "unsupported", "el proveedor no admite decisiones",
+                 "skipped_capability")
+            continue
+
+        reservation = await rate_repo.try_reserve(
+            user_id, provider_name, dto.rpm_limit, dto.rpd_limit, kind="decision",
+        )
+        if reservation is None:
+            await session.commit()
+            skip(provider_name, route_model, "rate_limited",
+                 "sin cuota disponible o en cuarentena", "skipped_quota")
+            continue
+
+        spec = _route_spec(provider_name, route_model)
+        entry = catalog.get(provider_name)
+        reserved_units = 0
+        budget_day = dt.datetime.now(dt.timezone.utc).date()
+        if entry and entry.daily_budget_units and spec and spec.units_per_million_input:
+            units = _units(est_tokens, spec.units_per_million_input)
+            if not await budget_repo.try_reserve(
+                user_id, provider_name, units, entry.daily_budget_units,
+            ):
+                await rate_repo.rollback(reservation)
+                await session.commit()
+                skip(provider_name, route_model, "quota_exhausted", BUDGET_EXHAUSTED, "skipped_budget")
+                continue
+            reserved_units = units
+        await session.commit()  # make the reservations visible to concurrent requests
+
+        started = time.time()
+        settled = False
+        try:
+            try:
+                result = await provider.decide(req, route_model, client)
+                answers = validate_answers(req, result.answers)
+                settled = True  # success path below owns the reservation now
+            except ProviderError as err:
+                latency_ms = int((time.time() - started) * 1000)
+                await rate_repo.commit(
+                    reservation, latency_ms, ok=False, error=err.message,
+                    error_kind=err.kind.value, quarantine_seconds=_quarantine(err),
+                )
+                settled = True
+                if reserved_units:
+                    await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units)
+                await usage_repo.record(UsageEvent(
+                    provider=provider_name, model=route_model, strategy=strategy,
+                    outcome=err.kind.value, latency_ms=latency_ms, client_hash=client_hash,
+                    user_id=user_id, fallback_position=position,
+                    budget_units=reserved_units or None,
+                ))
+                await session.commit()
+                attempts.append(Attempt(provider_name, route_model, err.kind.value, err.message[:200]))
+                decision_requests_total.labels(
+                    provider=provider_name, model=principal.model, outcome=err.kind.value).inc()
+                if err.kind == ErrorKind.CLIENT_ERROR:
+                    raise
+                continue
+        finally:
+            if not settled:
+                # Cancelled or unexpected exception: release what was reserved.
+                try:
+                    await rate_repo.rollback(reservation)
+                    if reserved_units:
+                        await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units)
+                    await session.commit()
+                except Exception:  # noqa: BLE001
+                    log.warning("decision reservation rollback failed",
+                                provider=provider_name, exc_info=True)
+
+        latency_ms = int((time.time() - started) * 1000)
+        in_tok, out_tok = result.usage_input_tokens, result.usage_output_tokens
+        real_units = _units(in_tok, spec.units_per_million_input) if reserved_units and spec else 0
+        await rate_repo.commit(
+            reservation, latency_ms, ok=True, prompt_tokens=in_tok, completion_tokens=out_tok,
+        )
+        if reserved_units and real_units != reserved_units:
+            await budget_repo.adjust(user_id, provider_name, budget_day, real_units - reserved_units)
+        cost: Optional[float] = 0.0
+        if catalog.is_paid(provider_name, route_model):
+            cost = await pricing_repo.compute_cost_usd(provider_name, route_model, in_tok, out_tok)
+        await usage_repo.record(UsageEvent(
+            provider=provider_name, model=route_model, strategy=strategy, outcome="success",
+            latency_ms=latency_ms, prompt_tokens=in_tok, completion_tokens=out_tok,
+            client_hash=client_hash, user_id=user_id, fallback_position=position,
+            cost_usd=cost, budget_units=real_units or None,
+        ))
+        await session.commit()
+        decision_requests_total.labels(
+            provider=provider_name, model=principal.model, outcome="success").inc()
+
+        response = DecisionResponse(
+            model=_short_model(result.model or route_model),
+            answers=answers,
+            usage=Usage(input_tokens=in_tok, output_tokens=out_tok),
+            freeai={
+                "provider": provider_name,
+                "reference_model": principal.model,
+                "normalized": False,
+                "fallback_position": position,
+                "maps": {},
+                "raw_answers": None,
+            },
+        )
+        return DecisionOutcome(
+            response=response, provider=provider_name, model=response.model,
+            normalized=False, fallback_position=position, attempts=attempts,
+        )
+
+    raise AllCandidatesFailed(attempts)

@@ -27,6 +27,7 @@ from .routers import (
     chat,
     clients,
     config,
+    decisions,
     embeddings,
     health,
     me_providers,
@@ -177,6 +178,7 @@ app.include_router(me_providers.router)
 app.include_router(chat.router)
 app.include_router(transcriptions.router)
 app.include_router(embeddings.router)
+app.include_router(decisions.router)
 app.include_router(providers_admin.router)
 app.include_router(pricing_admin.router)
 app.include_router(config.router)

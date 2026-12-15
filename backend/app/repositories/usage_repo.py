@@ -29,6 +29,8 @@ class UsageEvent:
     # for this (provider, model) at the time of the call" — kept distinct
     # from 0.0 (explicitly free) so analytics can spot coverage gaps.
     cost_usd: Optional[float] = None
+    # Provider budget units (e.g. Neurons) charged; decision traffic only.
+    budget_units: Optional[int] = None
 
 
 @dataclass
@@ -96,6 +98,7 @@ class UsageRepository:
                 user_id=event.user_id,
                 ttfb_ms=event.ttfb_ms,
                 cost_usd=event.cost_usd,
+                budget_units=event.budget_units,
             )
         )
         # We don't flush/commit here — the caller's session commit batches this

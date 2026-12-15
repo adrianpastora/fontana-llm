@@ -1,0 +1,337 @@
+"""`/typesafe/v1/*` gateway: pass-through routing, quotas, budget, usage."""
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+import pytest_asyncio
+from httpx import ASGITransport, AsyncClient
+from sqlalchemy import select, text
+
+from app.db.models import UsageEventRow
+from app.main import app
+from app.providers.base import ErrorKind, ProviderError
+from app.repositories import ClientRepository
+from app.repositories.user_provider_repo import UserProviderRepository
+from app.repositories.user_repo import UserRepository
+
+from .decision_fakes import FakeState, fake_decision_registry  # noqa: F401
+
+EX = Path(__file__).parent / "fixtures" / "typesafe" / "examples"
+
+
+def _body(**over) -> dict:
+    qs: dict = {}
+    for n in ("noul", "choice", "score"):
+        qs.update(json.loads((EX / f"request-{n}.json").read_text(encoding="utf-8"))["questions"])
+    body = {"model": "jev-1.14", "state": "I was charged twice.", "questions": qs}
+    body.update(over)
+    return body
+
+
+@pytest_asyncio.fixture
+async def uid(seeded_session):
+    return (await UserRepository(seeded_session).find_by_username("testadmin")).id
+
+
+@pytest_asyncio.fixture
+async def keys(seeded_session, uid):
+    """Give the user keys for every decision provider."""
+    repo = UserProviderRepository(seeded_session)
+    for name in ("typesafe", "openrouter", "liquid", "perplexity"):
+        await repo.upsert(uid, name, api_key=f"key-{name}")
+    await repo.upsert(uid, "cloudflare", api_key="key-cf", extra={"account_id": "acc123"})
+    await seeded_session.commit()
+
+
+@pytest_asyncio.fixture
+async def client(seeded_session, sessionmaker, uid):
+    app.state.sessionmaker = sessionmaker
+    from app.orchestrator import Orchestrator
+    app.state.orchestrator = Orchestrator()
+    _, raw = await ClientRepository(seeded_session).create("dec-app", user_id=uid, rpm_limit=600)
+    await seeded_session.commit()
+    transport = ASGITransport(app=app)
+    async with AsyncClient(
+        transport=transport, base_url="http://test",
+        headers={"Authorization": f"Bearer {raw}"},
+    ) as c:
+        yield c
+    await app.state.orchestrator.aclose()
+
+
+def _err(kind: ErrorKind, provider="p", status=None, msg="boom") -> ProviderError:
+    return ProviderError(provider, msg, kind=kind, status=status)
+
+
+async def _events(sessionmaker):
+    async with sessionmaker() as s:
+        return (await s.execute(select(UsageEventRow).order_by(UsageEventRow.id))).scalars().all()
+
+
+# ───────────── happy path ─────────────
+
+@pytest.mark.asyncio
+async def test_passthrough_ok_has_freeai_block_and_headers(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["freeai"]["provider"] == "typesafe"
+    assert j["freeai"]["reference_model"] == "jev-1.14"
+    assert j["freeai"]["normalized"] is False
+    assert j["freeai"]["fallback_position"] == 0
+    assert j["freeai"]["maps"] == {} and j["freeai"]["raw_answers"] is None
+    assert j["model"] == "jev-1.14"
+    assert j["usage"]["input_tokens"] == 100
+    assert set(j["answers"]) == set(_body()["questions"])
+    assert r.headers["X-FreeAI-Normalized"] == "false"
+    assert r.headers["X-FreeAI-Provider"] == "typesafe"
+    assert r.headers["X-FreeAI-Model"] == "jev-1.14"
+
+
+@pytest.mark.asyncio
+async def test_same_model_route_substitutes_without_map(client, keys, fake_decision_registry):
+    fake_decision_registry.on("typesafe", _err(ErrorKind.RATE_LIMITED, "typesafe", 429))
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["freeai"]["provider"] == "openrouter"
+    assert j["freeai"]["fallback_position"] == 1
+    assert j["freeai"]["normalized"] is False
+    assert j["model"] == "jev-1.14"          # provider prefix stripped
+    assert fake_decision_registry.calls_to("openrouter")[0].model == "typesafe/jev-1.14"
+
+
+@pytest.mark.asyncio
+async def test_client_error_stops_chain(client, keys, fake_decision_registry):
+    fake_decision_registry.on("typesafe", _err(ErrorKind.CLIENT_ERROR, "typesafe", 400, "bad body"))
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 400
+    assert "bad body" in json.dumps(r.json()["detail"])
+    assert fake_decision_registry.calls_to("openrouter") == []
+
+
+@pytest.mark.asyncio
+async def test_all_fail_503_with_attempts(client, keys, fake_decision_registry):
+    fake_decision_registry.on("typesafe", _err(ErrorKind.SERVER_ERROR, "typesafe", 500))
+    fake_decision_registry.on("openrouter", _err(ErrorKind.NETWORK, "openrouter"))
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 503
+    d = r.json()["detail"]
+    assert d["message"] == "ningún proveedor de decisión pudo contestar"
+    assert len(d["attempts"]) == 2
+    assert d["attempts"][0]["provider"] == "typesafe"
+    assert d["attempts"][0]["error_kind"] == "server_error"
+
+
+@pytest.mark.asyncio
+async def test_partial_answer_tries_next(client, keys, fake_decision_registry):
+    """Punto 1: a missing question id is PARSING; never return a partial answer."""
+    def partial(req):
+        from .decision_fakes import default_answers
+        a = default_answers(req)
+        a.pop(next(iter(a)))
+        return a
+    fake_decision_registry.on("typesafe", partial)
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["provider"] == "openrouter"
+    assert set(r.json()["answers"]) == set(_body()["questions"])
+
+
+# ───────────── controls ─────────────
+
+@pytest.mark.asyncio
+async def test_bad_control_header_400_no_provider_called(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body(),
+                          headers={"X-FreeAI-Decision": "{no json"})
+    assert r.status_code == 400
+    assert "X-FreeAI-Decision" in r.json()["detail"]
+    assert fake_decision_registry.calls == []
+
+
+@pytest.mark.asyncio
+async def test_unknown_fallback_in_body_400(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body(freeai={"fallback": "algo"}))
+    assert r.status_code == 400
+    assert isinstance(r.json()["detail"], str)
+    assert fake_decision_registry.calls == []
+
+
+@pytest.mark.asyncio
+async def test_freeai_field_not_forwarded(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone",
+                          json=_body(freeai={"profile": "producto-v2", "normalize": False}))
+    assert r.status_code == 200, r.text
+    c = fake_decision_registry.calls[0]
+    assert "freeai" not in c.body
+    assert c.req.freeai is None
+
+
+@pytest.mark.asyncio
+async def test_validation_error_422(client, keys, fake_decision_registry):
+    body = _body()
+    del body["state"]
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 422
+    assert r.json()["detail"][0]["loc"] == ["body", "state"]
+    assert fake_decision_registry.calls == []
+
+
+# ───────────── model resolution ─────────────
+
+@pytest.mark.asyncio
+async def test_jev_latest_alias_maps_to_principal(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="jev-latest"))
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["reference_model"] == "jev-1.14"
+    assert fake_decision_registry.calls[0].model == "jev-1.14"
+
+
+@pytest.mark.asyncio
+async def test_freeai_alias_uses_default_chain(client, keys, fake_decision_registry):
+    # First catalog decision model with a keyed route is clef-flash (cloudflare).
+    for m in ("freeai", "freeai-decide", None, ""):
+        fake_decision_registry.calls.clear()
+        r = await client.post("/typesafe/v1/systemone", json=_body(model=m))
+        assert r.status_code == 200, r.text
+        assert r.json()["freeai"]["provider"] == "cloudflare"
+
+
+@pytest.mark.asyncio
+async def test_unknown_model_400(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="nope-9"))
+    assert r.status_code == 400
+    assert fake_decision_registry.calls == []
+
+
+@pytest.mark.asyncio
+async def test_route_id_pins_the_route(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="typesafe/jev-1.14"))
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["provider"] == "openrouter"
+    assert [c.provider for c in fake_decision_registry.calls] == ["openrouter"]
+
+
+@pytest.mark.asyncio
+async def test_capability_skip_records_attempt(client, keys, fake_decision_registry):
+    qs = {f"q{i}": {"type": "noul", "instructions": f"q {i}"} for i in range(65)}
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="clef-flash", questions=qs))
+    assert r.status_code == 503
+    att = r.json()["detail"]["attempts"]
+    assert att[0]["provider"] == "cloudflare" and "64" in att[0]["detail"]
+    assert fake_decision_registry.calls == []
+
+
+# ───────────── usage + budget ─────────────
+
+@pytest.mark.asyncio
+async def test_usage_event_strategy_and_budget(client, keys, fake_decision_registry, sessionmaker):
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="clef-flash"))
+    assert r.status_code == 200, r.text
+    ev = (await _events(sessionmaker))[-1]
+    assert ev.strategy == "decision" and ev.outcome == "success"
+    assert ev.provider_name == "cloudflare" and ev.model == "clef-flash"
+    assert ev.budget_units and ev.budget_units > 0
+    assert ev.cost_usd == 0
+    assert ev.prompt_tokens == 100
+    # real units for 100 tokens at 3455/M, rounded up
+    assert ev.budget_units == 1
+    async with sessionmaker() as s:
+        used = (await s.execute(text("SELECT units FROM provider_budget_usage"))).scalar_one()
+    assert used == ev.budget_units
+
+
+@pytest.mark.asyncio
+async def test_paid_route_cost_from_prices(client, keys, fake_decision_registry, sessionmaker, seeded_session):
+    from app.repositories import PricingRepository
+    from app.repositories.pricing_repo import ModelPriceDTO
+    await PricingRepository(seeded_session).upsert(ModelPriceDTO("typesafe", "jev-1.14", 0.042, 0.0))
+    await seeded_session.commit()
+    fake_decision_registry.input_tokens = 1_000_000
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200, r.text
+    ev = (await _events(sessionmaker))[-1]
+    assert ev.provider_name == "typesafe" and ev.budget_units is None
+    assert ev.cost_usd == pytest.approx(0.042)
+
+
+@pytest.mark.asyncio
+async def test_budget_exhausted_skips_provider(client, keys, fake_decision_registry, sessionmaker, uid):
+    async with sessionmaker() as s:
+        await s.execute(text(
+            "INSERT INTO provider_budget_usage (user_id, provider_name, day_utc, units) "
+            "VALUES (:u, 'cloudflare', (NOW() AT TIME ZONE 'UTC')::date, 10000)"), {"u": uid})
+        await s.commit()
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="clef-flash"))
+    assert r.status_code == 503
+    att = r.json()["detail"]["attempts"]
+    assert att[0]["provider"] == "cloudflare" and att[0]["detail"] == "presupuesto diario agotado"
+    assert fake_decision_registry.calls == []
+
+
+@pytest.mark.asyncio
+async def test_failure_refunds_budget(client, keys, fake_decision_registry, sessionmaker):
+    fake_decision_registry.on("cloudflare", _err(ErrorKind.SERVER_ERROR, "cloudflare", 500))
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="clef-flash"))
+    assert r.status_code == 503
+    async with sessionmaker() as s:
+        used = (await s.execute(text("SELECT units FROM provider_budget_usage"))).scalar_one()
+    assert used == 0
+    ev = (await _events(sessionmaker))[-1]
+    assert ev.strategy == "decision" and ev.outcome == "server_error"
+
+
+@pytest.mark.asyncio
+async def test_decision_rate_kind_isolated_from_chat(client, keys, fake_decision_registry, sessionmaker):
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200
+    async with sessionmaker() as s:
+        kinds = (await s.execute(text("SELECT DISTINCT kind FROM rate_events"))).scalars().all()
+    assert kinds == ["decision"]
+
+
+# ───────────── auth, models ─────────────
+
+@pytest.mark.asyncio
+async def test_requires_client_key(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body(), headers={"Authorization": "Bearer bad"})
+    assert r.status_code == 401
+    r = await client.get("/typesafe/v1/models", headers={"Authorization": "Bearer bad"})
+    assert r.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_models_lists_user_routes(client, keys, fake_decision_registry, seeded_session, uid):
+    r = await client.get("/typesafe/v1/models")
+    assert r.status_code == 200
+    names = [m["name"] for m in r.json()["models"]]
+    assert "jev-1.14" in names and "clef-flash" in names and "d1.2" in names
+    assert "freeai" in names and "freeai-decide" in names
+    for m in r.json()["models"]:
+        assert set(m) == {"name", "description", "release_date"}
+
+
+@pytest.mark.asyncio
+async def test_models_only_user_routes(client, seeded_session, uid, fake_decision_registry):
+    await UserProviderRepository(seeded_session).upsert(uid, "liquid", api_key="k")
+    await seeded_session.commit()
+    names = [m["name"] for m in (await client.get("/typesafe/v1/models")).json()["models"]]
+    assert "d1.2" in names and "jev-1.14" not in names and "clef-flash" not in names
+
+
+# ───────────── pure resolution ─────────────
+
+def test_resolve_principal_pure():
+    from app.decisions.router_core import ChainEntry, UnknownModel, resolve_principal
+    chain = [ChainEntry("clef-flash"), ChainEntry("jev-1.14")]
+    assert resolve_principal(None, chain) is chain[0]
+    assert resolve_principal("freeai-decide", chain) is chain[0]
+    assert resolve_principal("jev-latest", chain) is chain[1]
+    assert resolve_principal("jev-latest", chain[:1]) == ChainEntry("jev-1.14")
+    assert resolve_principal("typesafe/jev-1.14", chain) == ChainEntry("jev-1.14", ["openrouter"])
+    assert resolve_principal("clef-flash", chain) == ChainEntry("clef-flash")
+    with pytest.raises(UnknownModel):
+        resolve_principal("zzz", chain)
+
