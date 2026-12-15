@@ -101,7 +101,8 @@ def _truncate_all_tables(url: str) -> None:
                         "TRUNCATE rate_events, provider_stats, providers, app_config, clients, "
                         "client_rate_events, strategies, usage_events, usage_daily_rollup, "
                         "user_providers, refresh_tokens, users, model_prices, response_store, provider_budget_usage, "
-                        "decision_settings, decision_questions, decision_samples, decision_batches, decision_jobs "
+                        "decision_settings, decision_questions, decision_samples, decision_batches, decision_jobs, "
+                        "decision_maps, decision_approvals "
                         "RESTART IDENTITY CASCADE"
                     )
                 )

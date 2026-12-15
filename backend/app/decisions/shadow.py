@@ -31,7 +31,7 @@ from sqlalchemy import bindparam, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.decisions import jobs
+from app.decisions import jobs, maps_repo
 from app.decisions import router_core
 from app.decisions.fingerprint import fingerprint
 from app.decisions.questions_repo import QuestionsRepository
@@ -234,6 +234,8 @@ async def _run_candidates(
                 for fp, pairs in by_fp.items():
                     samples += await repo.add_samples(
                         job.user_id, fp, reference, model, pairs, source)
+                    await maps_repo.maybe_schedule_refit(
+                        session, job.user_id, fp, reference, model)
         pending.remove(cand)
         payload["candidates"] = pending
         job.payload = payload

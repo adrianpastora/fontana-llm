@@ -20,6 +20,7 @@ import time
 from typing import Optional
 
 from sqlalchemy import (
+    CheckConstraint,
     BigInteger,
     Boolean,
     Date,
@@ -30,6 +31,7 @@ from sqlalchemy import (
     Numeric,
     String,
     Text,
+    UniqueConstraint,
     text,
 )
 from sqlalchemy.dialects.postgresql import ARRAY, JSONB
@@ -451,3 +453,44 @@ class DecisionJobRow(Base):
     created_at: Mapped[_dt.datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=text("now()"))
     finished_at: Mapped[Optional[_dt.datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class DecisionMapRow(Base):
+    __tablename__ = "decision_maps"
+    __table_args__ = (
+        UniqueConstraint("user_id", "fingerprint", "reference_model", "candidate_model", "version",
+                         name="uq_decision_maps_version"),
+    )
+
+    id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    fingerprint: Mapped[str] = mapped_column(Text, nullable=False)
+    reference_model: Mapped[str] = mapped_column(Text, nullable=False)
+    candidate_model: Mapped[str] = mapped_column(Text, nullable=False)
+    version: Mapped[int] = mapped_column(Integer, nullable=False)
+    knots: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    metrics: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    n_samples: Mapped[int] = mapped_column(Integer, nullable=False)
+    created_at: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))
+
+
+class DecisionApprovalRow(Base):
+    __tablename__ = "decision_approvals"
+    __table_args__ = (
+        CheckConstraint("state IN ('approved','suspended','revoked')",
+                        name="ck_decision_approvals_state"),
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("users.id", ondelete="CASCADE"), primary_key=True)
+    fingerprint: Mapped[str] = mapped_column(Text, primary_key=True)
+    reference_model: Mapped[str] = mapped_column(Text, primary_key=True)
+    candidate_model: Mapped[str] = mapped_column(Text, primary_key=True)
+    state: Mapped[str] = mapped_column(Text, nullable=False)
+    map_version: Mapped[int] = mapped_column(Integer, nullable=False)
+    reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    updated_by: Mapped[str] = mapped_column(Text, nullable=False)
+    updated_at: Mapped[_dt.datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, server_default=text("now()"))

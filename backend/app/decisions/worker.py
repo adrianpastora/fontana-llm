@@ -14,7 +14,7 @@ from typing import Any, Awaitable, Callable, Optional
 
 import httpx
 
-from app.decisions import jobs, shadow
+from app.decisions import jobs, maps_repo, shadow
 from app.logging_config import get_logger
 from app.metrics import (
     decision_jobs_dead, decision_jobs_queued, decision_oldest_job_age_seconds,
@@ -27,16 +27,24 @@ _ERROR_MAX = 500
 
 Handler = Callable[..., Awaitable[dict]]
 
-# Task 13 adds "refit".
+async def _run_refit(session, job: jobs.Job, *, client: httpx.AsyncClient = None,
+                     worker_id: Optional[str] = None) -> dict:
+    return await maps_repo.run_refit(session, job)
+
+
 HANDLERS: dict[str, Handler] = {
     "shadow": shadow.run_shadow_job,
     "batch_item": shadow.run_batch_item,
+    "refit": _run_refit,
 }
 
 
-async def schedule_hourly_refits(sessionmaker) -> None:
-    """No-op until Task 13 (calibration refits)."""
-    return None
+async def schedule_hourly_refits(sessionmaker) -> int:
+    """Enqueue a refit for every pair with samples newer than its latest map version."""
+    async with sessionmaker() as session:
+        n = await maps_repo.schedule_hourly_refits(session)
+        await session.commit()
+    return n
 
 
 async def refresh_job_gauges(sessionmaker) -> None:
