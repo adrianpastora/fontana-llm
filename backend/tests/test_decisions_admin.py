@@ -49,6 +49,26 @@ async def test_provider_test_ok(client, seeded_session, regular_user, fake_decis
 
 
 @pytest.mark.asyncio
+async def test_provider_test_leaves_no_question_or_shadow(client, seeded_session, sessionmaker,
+                                                         regular_user, fake_decision_registry):
+    from sqlalchemy import text as sqltext
+    from app.decisions.router_core import ChainEntry as CE
+    from app.decisions.settings_repo import SettingsRepository as SR
+    uid = regular_user.id
+    await _key(seeded_session, uid, "typesafe")
+    await _key(seeded_session, uid, "liquid")
+    await SR(seeded_session).put(uid, chain=[CE("jev-1.14"), CE("d1.2")], shadow_rate=1.0)
+    await seeded_session.commit()
+    r = await client.post("/api/decisions/providers/typesafe/test")
+    assert r.status_code == 200 and r.json()["ok"] is True
+    async with sessionmaker() as s:
+        assert (await s.execute(sqltext("SELECT count(*) FROM decision_questions"))).scalar_one() == 0
+        assert (await s.execute(sqltext("SELECT count(*) FROM decision_jobs"))).scalar_one() == 0
+        strategies = (await s.execute(sqltext("SELECT strategy FROM usage_events"))).scalars().all()
+    assert strategies == ["decision_test"]
+
+
+@pytest.mark.asyncio
 async def test_provider_test_uses_users_extra(client, seeded_session, regular_user,
                                               fake_decision_registry):
     await _key(seeded_session, regular_user.id, "cloudflare", extra={"account_id": "acc"})

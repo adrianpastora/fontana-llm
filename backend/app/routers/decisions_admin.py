@@ -63,7 +63,8 @@ async def test_provider(
         outcome = await router_core.decide(
             session, user.id, req, FreeAIControls(),
             client=request.app.state.orchestrator.http_client,
-            strategy="decision", principal=principal,
+            # Not real traffic: no question registry, no shadow job.
+            strategy="decision_test", principal=principal,
         )
     except router_core.AllCandidatesFailed as exc:
         first = exc.attempts[0] if exc.attempts else None

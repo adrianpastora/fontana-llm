@@ -1058,8 +1058,10 @@ principal and return `404` if there is no principal.
 ### `POST /api/decisions/providers/{name}/test`
 
 One minimal real `noul` call with the provider's default model and the user's
-own key. `404` if the provider has no decision models or no key. A provider
-failure is **not** an HTTP error:
+own key. `404` if the provider has no decision models or no key. The call
+uses the provider's quota and is recorded in `usage_events` with
+`strategy = 'decision_test'`; it does not register the question nor start
+shadow sampling. A provider failure is **not** an HTTP error:
 
 ```json
 {"ok": true, "model": "clef-flash", "latency_ms": 640, "message": "clave válida, modelo clef-flash responde"}
