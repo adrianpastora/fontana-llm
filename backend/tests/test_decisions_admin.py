@@ -91,3 +91,340 @@ async def test_catalog_endpoint_exposes_kinds(client):
     assert by["cloudflare"]["kinds"] == ["decision"]
     assert by["cloudflare"]["extra_fields"] == ["account_id"]
     assert by["groq"]["kinds"] == ["chat"]
+
+
+# ───────────── panel API (Task 15) ─────────────
+
+import json  # noqa: E402
+
+from sqlalchemy import text  # noqa: E402
+
+from app.decisions import fingerprint as fpmod  # noqa: E402
+from app.decisions import jobs as jobsmod  # noqa: E402
+from app.decisions.maps_repo import MapsRepository  # noqa: E402
+from app.decisions.questions_repo import QuestionsRepository  # noqa: E402
+from app.decisions.router_core import ChainEntry  # noqa: E402
+from app.decisions.schema import Question  # noqa: E402
+from app.decisions.settings_repo import SettingsRepository  # noqa: E402
+
+PRINCIPAL, CAND = "jev-1.14", "clef-flash"
+GOOD = {"n": 250, "rank_corr": 0.95, "agreement": 0.95}
+
+
+async def _setup(session, uid, chain=True):
+    await _key(session, uid, "typesafe")
+    await _key(session, uid, "cloudflare", extra={"account_id": "acc"})
+    if chain:
+        await SettingsRepository(session).put(
+            uid, chain=[ChainEntry(PRINCIPAL), ChainEntry(CAND)])
+        await session.commit()
+
+
+async def _question(session, uid, text_="¿Es spam?", qid="q1", profile=None):
+    q = Question(type="noul", instructions=text_)
+    fp = fpmod.fingerprint(q)
+    await QuestionsRepository(session).touch(uid, fp, q, qid, profile)
+    await session.commit()
+    return fp
+
+
+async def _samples(session, uid, fp, n, holdout_all=False):
+    pairs = [({"type": "noul", "noul": i / n}, {"type": "noul", "noul": i / n}) for i in range(n)]
+    await QuestionsRepository(session).add_samples(
+        uid, fp, PRINCIPAL, CAND, pairs, "shadow",
+        rng=(lambda: 0.0) if holdout_all else (lambda: 1.0))
+    await session.commit()
+
+
+async def _map(session, uid, fp, metrics, n_samples=250):
+    mv = await MapsRepository(session).create(
+        uid, fp, PRINCIPAL, CAND, {"_": [[0.0, 0.0], [1.0, 1.0]]}, metrics, n_samples)
+    await session.commit()
+    return mv
+
+
+def _cand(row, model=CAND):
+    return next(c for c in row["candidates"] if c["model"] == model)
+
+
+@pytest.mark.asyncio
+async def test_settings_roundtrip_and_validation(client, seeded_session, regular_user):
+    await _setup(seeded_session, regular_user.id, chain=False)
+    r = await client.get("/api/decisions/settings")
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["shadow_rate"] == 0.10 and j["approve_min_n"] == 200
+    models = {m["model"]: m for m in j["routes"]}
+    ts = next(x for x in models[PRINCIPAL]["routes"] if x["provider"] == "typesafe")
+    assert ts["keyed"] is True and ts["paid"] is True and ts["price"] is not None
+    assert models[PRINCIPAL]["keyed"] is True
+
+    r = await client.put("/api/decisions/settings", json={
+        "chain": [{"model": PRINCIPAL}, {"model": CAND, "providers": ["cloudflare"]}],
+        "shadow_rate": 0.2, "shadow_max_share": 0.3, "approve_min_n": 100,
+        "confirm_principal_change": True})  # the automatic default principal is clef-flash
+    assert r.status_code == 200, r.text
+    j = (await client.get("/api/decisions/settings")).json()
+    assert [e["model"] for e in j["chain"]] == [PRINCIPAL, CAND]
+    assert j["chain"][1]["providers"] == ["cloudflare"]
+    assert j["shadow_rate"] == 0.2 and j["shadow_max_share"] == 0.3 and j["approve_min_n"] == 100
+
+    for bad in ({"shadow_rate": 1.5}, {"shadow_rate": -0.1}, {"shadow_max_share": 2}):
+        assert (await client.put("/api/decisions/settings", json=bad)).status_code == 400
+    # a model without any keyed route
+    r = await client.put("/api/decisions/settings", json={"chain": [{"model": "d1.2"}]})
+    assert r.status_code == 400
+    r = await client.put("/api/decisions/settings", json={"chain": [{"model": "nope"}]})
+    assert r.status_code == 400
+
+
+@pytest.mark.asyncio
+async def test_principal_change_requires_confirmation(client, seeded_session, regular_user):
+    uid = regular_user.id
+    await _setup(seeded_session, uid)
+    fp = await _question(seeded_session, uid)
+    await _map(seeded_session, uid, fp, GOOD)
+    await MapsRepository(seeded_session).approve(
+        uid, fp, PRINCIPAL, CAND, None, "u", await SettingsRepository(seeded_session).get(uid))
+    await seeded_session.commit()
+
+    new_chain = {"chain": [{"model": CAND}, {"model": PRINCIPAL}]}
+    r = await client.put("/api/decisions/settings", json=new_chain)
+    assert r.status_code == 409, r.text
+    d = r.json()["detail"]
+    assert d["approvals_lost"] == 1 and d["message"]
+    # nothing was saved
+    assert (await client.get("/api/decisions/settings")).json()["chain"][0]["model"] == PRINCIPAL
+
+    r = await client.put("/api/decisions/settings", json={**new_chain, "confirm_principal_change": True})
+    assert r.status_code == 200, r.text
+    assert (await client.get("/api/decisions/settings")).json()["chain"][0]["model"] == CAND
+    # nothing deleted
+    n = (await seeded_session.execute(text("SELECT count(*) FROM decision_approvals"))).scalar_one()
+    assert n == 1
+
+
+@pytest.mark.asyncio
+async def test_questions_status_labels(client, seeded_session, regular_user):
+    uid = regular_user.id
+    await _setup(seeded_session, uid)
+    f_none = await _question(seeded_session, uid, "uno", "a")
+    f_cal = await _question(seeded_session, uid, "dos", "b")
+    f_ready = await _question(seeded_session, uid, "tres", "c")
+    f_appr = await _question(seeded_session, uid, "cuatro", "d")
+    f_susp = await _question(seeded_session, uid, "cinco", "e")
+    f_rev = await _question(seeded_session, uid, "seis", "f")
+    for f in (f_cal, f_appr, f_susp, f_rev):
+        await _samples(seeded_session, uid, f, 50)
+    await _samples(seeded_session, uid, f_ready, 250)
+    await _map(seeded_session, uid, f_cal, {"n": 50, "rank_corr": 0.9, "agreement": 0.9}, 50)
+    await _map(seeded_session, uid, f_ready, GOOD)
+    await _map(seeded_session, uid, f_appr, GOOD)
+    await _map(seeded_session, uid, f_susp, GOOD)
+    maps, st = MapsRepository(seeded_session), await SettingsRepository(seeded_session).get(uid)
+    await maps.approve(uid, f_appr, PRINCIPAL, CAND, None, "u", st)
+    await maps.suspend(uid, f_susp, PRINCIPAL, CAND, "x", "u")
+    await maps.revoke(uid, f_rev, PRINCIPAL, CAND, "x", "u")
+    await seeded_session.commit()
+
+    rows = {r["fingerprint"]: r for r in (await client.get("/api/decisions/questions")).json()}
+    assert set(rows[f_none]) >= {"fingerprint", "short", "last_id", "profile", "request_count",
+                                 "type", "superseded_by", "candidates"}
+    assert [c["model"] for c in rows[f_none]["candidates"]] == [CAND]
+    assert _cand(rows[f_none])["status"] == "sin_datos"
+    c = _cand(rows[f_cal])
+    assert c["status"] == "calibrando" and c["n"] == 50 and c["version"] == 1
+    assert _cand(rows[f_ready])["status"] == "listo"
+    assert _cand(rows[f_appr])["status"] == "aprobado"
+    assert _cand(rows[f_appr])["metrics"]["agreement"] == 0.95
+    assert _cand(rows[f_susp])["status"] == "suspendido"
+    assert _cand(rows[f_rev])["status"] == "revocado"
+
+    one = (await client.get(f"/api/decisions/questions/{f_cal}")).json()
+    assert one["instructions"] == "dos" and "criteria" in one and "cut_points" in one
+    assert _cand(one)["status"] == "calibrando"
+    assert (await client.get("/api/decisions/questions/q_nope")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_pair_detail_points_capped_300(client, seeded_session, regular_user):
+    uid = regular_user.id
+    await _setup(seeded_session, uid)
+    fp = await _question(seeded_session, uid)
+    await _samples(seeded_session, uid, fp, 400)
+    await _samples(seeded_session, uid, fp, 20, holdout_all=True)
+    await _map(seeded_session, uid, fp, GOOD)
+    r = await client.get(f"/api/decisions/pairs/{fp}/{CAND}")
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert len(j["points"]) == 300
+    assert set(j["points"][0]) >= {"x", "y"}
+    assert j["approval"] is None and j["knots"]["_"] == [[0.0, 0.0], [1.0, 1.0]]
+    assert [v["version"] for v in j["versions"]] == [1]
+    assert j["versions"][0]["metrics"]["n"] == 250
+
+
+@pytest.mark.asyncio
+async def test_approve_gate_409_reasons(client, seeded_session, regular_user):
+    uid = regular_user.id
+    await _setup(seeded_session, uid)
+    fp = await _question(seeded_session, uid)
+    await _map(seeded_session, uid, fp, {"n": 10, "rank_corr": 0.9, "agreement": 0.9}, 10)
+    r = await client.post(f"/api/decisions/pairs/{fp}/{CAND}/approve", json={})
+    assert r.status_code == 409
+    assert r.json()["detail"]["reasons"]
+    await _map(seeded_session, uid, fp, GOOD)
+    r = await client.post(f"/api/decisions/pairs/{fp}/{CAND}/approve", json={"version": 2})
+    assert r.status_code == 200, r.text
+    assert (await client.get(f"/api/decisions/pairs/{fp}/{CAND}")).json()["approval"]["state"] == "approved"
+    r = await client.post(f"/api/decisions/pairs/{fp}/{CAND}/suspend", json={"reason": "bajó"})
+    assert r.status_code == 200
+    a = (await client.get(f"/api/decisions/pairs/{fp}/{CAND}")).json()["approval"]
+    assert a["state"] == "suspended" and a["reason"] == "bajó"
+    assert (await client.post(f"/api/decisions/pairs/{fp}/{CAND}/revoke", json={"reason": "x"})).status_code == 200
+    assert (await client.post(f"/api/decisions/pairs/{fp}/{CAND}/revoke", json={})).status_code == 422
+
+
+@pytest.mark.asyncio
+async def test_seed_from_never_approves(client, seeded_session, regular_user):
+    uid = regular_user.id
+    await _setup(seeded_session, uid)
+    old = await _question(seeded_session, uid, "viejo", "same")
+    new = await _question(seeded_session, uid, "nuevo", "same")
+    # no map on the old pair yet
+    assert (await client.post(f"/api/decisions/pairs/{new}/{CAND}/seed-from/{old}")).status_code == 404
+    await _map(seeded_session, uid, old, GOOD)
+    r = await client.post(f"/api/decisions/pairs/{new}/{CAND}/seed-from/{old}")
+    assert r.status_code == 200, r.text
+    assert r.json() == {"version": 1}
+    j = (await client.get(f"/api/decisions/pairs/{new}/{CAND}")).json()
+    assert j["versions"][0]["n_samples"] == 0
+    assert j["versions"][0]["metrics"] == {"seeded_from": old}
+    assert j["approval"] is None
+    assert (await client.post(f"/api/decisions/pairs/{new}/{CAND}/approve", json={})).status_code == 409
+    assert (await client.get(f"/api/decisions/pairs/{new}/{CAND}")).json()["approval"] is None
+    # already has versions
+    assert (await client.post(f"/api/decisions/pairs/{new}/{CAND}/seed-from/{old}")).status_code == 409
+
+
+@pytest.mark.asyncio
+async def test_cut_points_validation(client, seeded_session, regular_user):
+    uid = regular_user.id
+    await _setup(seeded_session, uid)
+    fp = await _question(seeded_session, uid)
+    url = f"/api/decisions/questions/{fp}/cut-points"
+    for bad in ([0.0], [1.0], [0.5, 1.5], [], [-0.2]):
+        assert (await client.put(url, json={"cut_points": bad})).status_code == 400, bad
+    assert (await client.put(url, json={"cut_points": [0.7, 0.3]})).status_code == 200
+    assert (await client.get(f"/api/decisions/questions/{fp}")).json()["cut_points"] == [0.3, 0.7]
+    assert (await client.put("/api/decisions/questions/q_x/cut-points",
+                             json={"cut_points": [0.5]})).status_code == 404
+
+
+def _line(i=0):
+    return json.dumps({"state": f"s{i}", "questions": {"q": {"type": "noul", "instructions": "¿ok?"}}})
+
+
+@pytest.mark.asyncio
+async def test_batch_upload_limits(client, seeded_session, regular_user):
+    uid = regular_user.id
+    big = "\n".join(_line(i) for i in range(1001))
+    r = await client.post("/api/decisions/calibration/batches", content=big,
+                          headers={"content-type": "text/plain"})
+    assert r.status_code == 400
+    r = await client.post("/api/decisions/calibration/batches", content="\n".join([_line(), _line(), "{nope"]))
+    assert r.status_code == 400 and "línea 3" in r.json()["detail"]
+    r = await client.post("/api/decisions/calibration/batches", content="\n".join([_line(), "", _line()]))
+    assert r.status_code == 400 and "línea 2" in r.json()["detail"]
+    r = await client.post("/api/decisions/calibration/batches", content=json.dumps({"state": "x"}))
+    assert r.status_code == 400 and "línea 1" in r.json()["detail"]
+    r = await client.post("/api/decisions/calibration/batches", content="")
+    assert r.status_code == 400
+    n = (await seeded_session.execute(text("SELECT count(*) FROM decision_batches"))).scalar_one()
+    assert n == 0
+    ok = "\n".join(_line(i) for i in range(1000)) + "\n"
+    r = await client.post("/api/decisions/calibration/batches", content=ok)
+    assert r.status_code == 200, r.text
+    assert r.json()["total"] == 1000
+    jobs_n = (await seeded_session.execute(text(
+        "SELECT count(*) FROM decision_jobs WHERE kind='batch_item' AND batch_id = :b"),
+        {"b": r.json()["id"]})).scalar_one()
+    assert jobs_n == 1000
+
+
+@pytest.mark.asyncio
+async def test_batch_progress(client, seeded_session, regular_user):
+    r = await client.post("/api/decisions/calibration/batches",
+                          content="\n".join(_line(i) for i in range(3)))
+    bid = r.json()["id"]
+    p = (await client.get(f"/api/decisions/calibration/batches/{bid}")).json()
+    assert p == {"total": 3, "done": 0, "failed": 0, "queued": 3}
+    job = (await jobsmod.claim(seeded_session, "w", limit=1))[0]
+    assert job.payload["state"] and "q" in job.payload["questions"]
+    await jobsmod.finish(seeded_session, job.id, {})
+    await seeded_session.commit()
+    p = (await client.get(f"/api/decisions/calibration/batches/{bid}")).json()
+    assert p == {"total": 3, "done": 1, "failed": 0, "queued": 2}
+    assert (await client.get("/api/decisions/calibration/batches/9999")).status_code == 404
+
+
+async def _dead(session, uid, kind, key=None):
+    jid = await jobsmod.enqueue(session, uid, kind, {"secret": "x"}, dedupe_key=key)
+    await session.execute(text(
+        "UPDATE decision_jobs SET status='dead', attempts=5, last_error='boom', payload=NULL, "
+        "finished_at=now() WHERE id=:i"), {"i": jid})
+    await session.commit()
+    return jid
+
+
+@pytest.mark.asyncio
+async def test_dead_jobs_hide_payload_and_retry_rules(client, seeded_session, regular_user):
+    uid = regular_user.id
+    refit = await _dead(seeded_session, uid, "refit", "k1")
+    item = await _dead(seeded_session, uid, "batch_item")
+    await jobsmod.enqueue(seeded_session, uid, "shadow", {"secret": "y"})
+    await seeded_session.commit()
+
+    r = await client.get("/api/decisions/jobs", params={"status": "dead"})
+    assert r.status_code == 200
+    rows = r.json()
+    assert {x["id"] for x in rows} == {refit, item}
+    assert set(rows[0]) >= {"id", "kind", "attempts", "last_error", "created_at"}
+    assert "payload" not in rows[0] and "secret" not in r.text
+    allrows = (await client.get("/api/decisions/jobs")).json()
+    assert len(allrows) == 3 and "secret" not in json.dumps(allrows)
+
+    r = await client.post(f"/api/decisions/jobs/{item}/retry")
+    assert r.status_code == 409 and "vuelve a enviar el lote" in r.json()["detail"]
+    r = await client.post(f"/api/decisions/jobs/{refit}/retry")
+    assert r.status_code == 200, r.text
+    st = (await seeded_session.execute(text(
+        "SELECT status FROM decision_jobs WHERE id=:i"), {"i": refit})).scalar_one()
+    assert st == "queued"
+    assert (await client.post("/api/decisions/jobs/99999/retry")).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_other_users_data_invisible(client, seeded_session, regular_user):
+    aid = 1  # the admin created by seeded_session
+    assert aid != regular_user.id
+    await _setup(seeded_session, aid)
+    fp = await _question(seeded_session, aid)
+    await _samples(seeded_session, aid, fp, 5)
+    await _map(seeded_session, aid, fp, GOOD)
+    bid = (await seeded_session.execute(text(
+        "INSERT INTO decision_batches (user_id, total) VALUES (:u, 1) RETURNING id"),
+        {"u": aid})).scalar_one()
+    job = await _dead(seeded_session, aid, "refit", "k9")
+    await seeded_session.commit()
+
+    assert (await client.get("/api/decisions/questions")).json() == []
+    assert (await client.get(f"/api/decisions/questions/{fp}")).status_code == 404
+    assert (await client.put(f"/api/decisions/questions/{fp}/cut-points",
+                             json={"cut_points": [0.5]})).status_code == 404
+    assert (await client.get(f"/api/decisions/pairs/{fp}/{CAND}")).status_code == 404
+    assert (await client.post(f"/api/decisions/pairs/{fp}/{CAND}/approve", json={})).status_code in (404, 409)
+    assert (await client.get(f"/api/decisions/calibration/batches/{bid}")).status_code == 404
+    assert (await client.get("/api/decisions/jobs")).json() == []
+    assert (await client.post(f"/api/decisions/jobs/{job}/retry")).status_code == 404
+    assert (await client.get("/api/decisions/settings")).json()["chain"] == []
