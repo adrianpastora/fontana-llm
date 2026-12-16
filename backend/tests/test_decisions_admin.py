@@ -336,6 +336,31 @@ async def test_seed_from_never_approves(client, seeded_session, regular_user):
 
 
 @pytest.mark.asyncio
+async def test_pair_unknown_candidate_404(client, seeded_session, regular_user):
+    uid = regular_user.id
+    await _setup(seeded_session, uid)
+    fp = await _question(seeded_session, uid)
+    base = f"/api/decisions/pairs/{fp}"
+    # a chain backup with no data yet still opens (the panel shows "sin datos")
+    assert (await client.get(f"{base}/{CAND}")).status_code == 200
+    # a model that is neither in the chain nor has pair data
+    for method, url, body in (("get", f"{base}/d1.2", None),
+                              ("post", f"{base}/d1.2/approve", {}),
+                              ("post", f"{base}/d1.2/suspend", {"reason": "x"}),
+                              ("post", f"{base}/d1.2/revoke", {"reason": "x"}),
+                              ("post", f"{base}/nope/seed-from/{fp}", None)):
+        r = await getattr(client, method)(url, **({"json": body} if body is not None else {}))
+        assert r.status_code == 404, (url, r.status_code, r.text)
+    n = (await seeded_session.execute(text("SELECT count(*) FROM decision_approvals"))).scalar_one()
+    assert n == 0
+    # a model removed from the chain keeps its history reachable
+    await _samples(seeded_session, uid, fp, 5)
+    await SettingsRepository(seeded_session).put(uid, chain=[ChainEntry(PRINCIPAL)])
+    await seeded_session.commit()
+    assert (await client.get(f"{base}/{CAND}")).status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_cut_points_validation(client, seeded_session, regular_user):
     uid = regular_user.id
     await _setup(seeded_session, uid)

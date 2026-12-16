@@ -358,11 +358,26 @@ async def put_cut_points(
     return {"cut_points": cuts}
 
 
-async def _pair_context(session: AsyncSession, user_id: int, fp: str) -> tuple[Any, str]:
+async def _pair_context(session: AsyncSession, user_id: int, fp: str,
+                        candidate: str) -> tuple[Any, str]:
+    """The question and the principal; ``404`` unless ``candidate`` is a backup of
+    the effective chain or the pair already has data (samples, maps or approval)."""
     q = await _get_question(session, user_id, fp)
-    principal = await _principal(session, user_id)
-    if principal is None:
+    chain = await router_core.effective_chain(session, user_id)
+    if not chain:
         raise HTTPException(status_code=404, detail="no hay modelo principal configurado")
+    principal = chain[0].model
+    if candidate not in {e.model for e in chain[1:]}:
+        has_data = (await session.execute(text(
+            "SELECT EXISTS (SELECT 1 FROM decision_samples WHERE user_id = :u AND fingerprint = :fp "
+            "AND reference_model = :ref AND candidate_model = :c) "
+            "OR EXISTS (SELECT 1 FROM decision_maps WHERE user_id = :u AND fingerprint = :fp "
+            "AND reference_model = :ref AND candidate_model = :c) "
+            "OR EXISTS (SELECT 1 FROM decision_approvals WHERE user_id = :u AND fingerprint = :fp "
+            "AND reference_model = :ref AND candidate_model = :c)"),
+            {"u": user_id, "fp": fp, "ref": principal, "c": candidate})).scalar_one()
+        if not has_data:
+            raise HTTPException(status_code=404, detail="pareja desconocida")
     return q, principal
 
 
@@ -397,7 +412,7 @@ async def get_pair(
     session: AsyncSession = Depends(get_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> dict:
-    q, principal = await _pair_context(session, user.id, fp)
+    q, principal = await _pair_context(session, user.id, fp, candidate)
     maps = MapsRepository(session)
     versions = await maps.versions(user.id, fp, principal, candidate)
     settings = await SettingsRepository(session).get(user.id)
@@ -434,7 +449,7 @@ async def approve_pair(
     session: AsyncSession = Depends(get_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> dict:
-    _, principal = await _pair_context(session, user.id, fp)
+    _, principal = await _pair_context(session, user.id, fp, candidate)
     settings = await SettingsRepository(session).get(user.id)
     try:
         a = await MapsRepository(session).approve(
@@ -451,7 +466,7 @@ async def suspend_pair(
     session: AsyncSession = Depends(get_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> dict:
-    _, principal = await _pair_context(session, user.id, fp)
+    _, principal = await _pair_context(session, user.id, fp, candidate)
     return _approval_view(await MapsRepository(session).suspend(
         user.id, fp, principal, candidate, body.reason, user.username))
 
@@ -462,7 +477,7 @@ async def revoke_pair(
     session: AsyncSession = Depends(get_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> dict:
-    _, principal = await _pair_context(session, user.id, fp)
+    _, principal = await _pair_context(session, user.id, fp, candidate)
     return _approval_view(await MapsRepository(session).revoke(
         user.id, fp, principal, candidate, body.reason, user.username))
 
@@ -475,7 +490,7 @@ async def seed_pair(
 ) -> dict:
     """Copy the old pair's latest map as version 1 of the new one. It carries
     ``n_samples=0`` so it can never pass the approval gates, and no approval is written."""
-    _, principal = await _pair_context(session, user.id, fp)
+    _, principal = await _pair_context(session, user.id, fp, candidate)
     await _get_question(session, user.id, old_fp)
     maps = MapsRepository(session)
     old = await maps.latest(user.id, old_fp, principal, candidate)

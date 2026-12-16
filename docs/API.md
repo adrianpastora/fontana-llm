@@ -1143,6 +1143,10 @@ latest version, `gate_reasons` (why the latest version cannot be approved;
 empty if it can) and up to 300 random non-holdout `points` (`{key, x, y}`, x =
 backup, y = principal) for the chart.
 
+All `/pairs/{fp}/{candidate}...` endpoints answer `404` when `candidate` is not
+a backup of the effective chain and the pair has no samples, map versions or
+approval yet.
+
 ### `POST /api/decisions/pairs/{fp}/{candidate}/approve`
 
 Body `{"version": 4}` (optional, default the latest). Returns the approval.
