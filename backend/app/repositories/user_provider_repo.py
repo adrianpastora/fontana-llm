@@ -27,7 +27,8 @@ def _catalog_info(name: str) -> dict:
     if entry is None:
         return {"free_tier": None, "catalog_verified": None, "fallback_models": [],
                 "kinds": ["chat"], "paid": False, "extra_fields": [],
-                "daily_budget_units": None, "decision_models": [], "data_use": None}
+                "daily_budget_units": None, "decision_models": [], "data_use": None,
+                "chat_models_data_use": {}}
     return {
         "free_tier": entry.free_tier,
         "catalog_verified": entry.verified,
@@ -39,6 +40,12 @@ def _catalog_info(name: str) -> dict:
         "extra_fields": list(entry.extra_fields),
         "daily_budget_units": entry.daily_budget_units,
         "data_use": provider_catalog.data_use_json(entry.data_use),
+        # Chat models with their own notice (e.g. OpenRouter's default
+        # nemotron :free model, which NVIDIA logs).
+        "chat_models_data_use": {
+            m.id: provider_catalog.data_use_json(m.data_use)
+            for m in entry.models if "chat" in m.capabilities and m.data_use
+        },
         "decision_models": [
             {
                 "id": m.id,

@@ -962,6 +962,15 @@ function paidLabel(info) {
 }
 
 // Data-use notice (catalog data_use): what the provider does with what you send.
+// The provider's notice wins; otherwise a chat model's own one (modelId, or the
+// catalog default model), e.g. OpenRouter's default nemotron :free model.
+function chatDataUse(info, modelId) {
+  if (!info) return null;
+  if (info.data_use) return info.data_use;
+  const own = info.chat_models_data_use || {};
+  return own[modelId ?? info.default_model] || null;
+}
+
 const DATA_USE_HEAD = {
   trains_by_default: "This provider trains on your data by default.",
   logged: "The free tier logs what you send. Do not send personal or confidential data.",
@@ -1008,7 +1017,7 @@ function openSetupWizard(providerName) {
     <a href="${guide.docsUrl}" target="_blank" rel="noopener" class="ghost-button ghost-button--small">DOCS ↗</a>
   `;
   const duBox = modal.querySelector(".wizard__data-use");
-  const duHtml = dataUseNotice((_catalogInfo[providerName] || {}).data_use);
+  const duHtml = dataUseNotice(chatDataUse(_catalogInfo[providerName]));
   duBox.innerHTML = duHtml;
   duBox.hidden = !duHtml;
   _renderDecisionForm(modal.querySelector(".wizard__form"), providerName, guide);
@@ -1176,7 +1185,7 @@ function _pwRenderProviderStep(body, name) {
         </span>
       </div>
       <div class="pw__free-tier">${escapeHtml(freeTierFor(name))}</div>
-      ${dataUseNotice((_catalogInfo[name] || {}).data_use)}
+      ${dataUseNotice(chatDataUse(_catalogInfo[name]))}
 
       ${isConfigured ? `
         <div class="pw__configured-msg">
@@ -1693,7 +1702,7 @@ async function refreshProviders(fullRender = false) {
         latency_ema_ms: null,
         tags: c.tags || [],
         paid_label: paidLabel(c),
-        data_use: c.data_use || null,
+        data_use: chatDataUse(c, my.default_model ?? c.default_model),
         default_model: my.default_model ?? c.default_model,
       };
     });
@@ -2444,7 +2453,9 @@ function escapeHtml(s) {
   return String(s)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;");
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 // ─────────────── clients panel ───────────────

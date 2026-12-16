@@ -287,6 +287,23 @@ def test_data_use_model_overrides_provider():
     assert data_use_for("nope") is None
 
 
+def test_data_use_model_inherits_marked_provider():
+    gem = CATALOG["gemini"]
+    m = next(m for m in gem.models if m.data_use is None)
+    assert data_use_for("gemini", m.id) is gem.data_use
+    assert data_use_for("gemini", "no-such-model") is gem.data_use
+    assert data_use_for("gemini") is gem.data_use
+
+
+def test_data_use_model_overrides_marked_provider(monkeypatch):
+    import dataclasses
+    own = DataUse("trains_by_default", "model note")
+    gem = CATALOG["gemini"]
+    first = dataclasses.replace(gem.models[0], data_use=own)
+    monkeypatch.setitem(CATALOG, "gemini", dataclasses.replace(gem, models=(first, *gem.models[1:])))
+    assert data_use_for("gemini", first.id) is own
+
+
 def test_data_use_values_valid():
     for name, p in CATALOG.items():
         for du in [p.data_use, *(m.data_use for m in p.models)]:

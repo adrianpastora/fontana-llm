@@ -928,7 +928,7 @@ where credentials live.
 | Method + path | Purpose |
 |---|---|
 | `GET /api/me/providers` | List the current user's per-provider config (`enabled`, masked key, limits, weight, default model, max retries). |
-| `GET /api/me/providers/catalog` | The catalog defaults (no secrets) — what's available to enable. Each provider, and each of its decision models, carries `data_use`: `null` or `{"policy": "logged" \| "trains_by_default", "note": "...", "opt_out_url": "https://..." \| null}`. A model's value overrides its provider's. |
+| `GET /api/me/providers/catalog` | The catalog defaults (no secrets) — what's available to enable. Each provider, and each of its decision models, carries `data_use`: `null` or `{"policy": "logged" \| "trains_by_default", "note": "...", "opt_out_url": "https://..." \| null}`. A model's value overrides its provider's. `chat_models_data_use` maps chat model ids that have their own notice to the same object (OpenRouter's default `nvidia/nemotron-3-super-120b-a12b:free`). |
 | `GET /api/me/providers/debug` | Diagnostic snapshot (health, quarantine, recent latency) for the current user. |
 | `PATCH /api/me/providers/{name}` | Upsert key / rpm / rpd / tpd / weight / default_model / max_retries for one provider. Sending `api_key` re-encrypts. |
 | `DELETE /api/me/providers/{name}` | Remove the user's row for that provider. |

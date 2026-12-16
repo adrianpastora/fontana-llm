@@ -928,7 +928,7 @@ donde residen las credenciales.
 | Método + ruta | Finalidad |
 |---|---|
 | `GET /api/me/providers` | Lista la configuración por proveedor del usuario actual (`enabled`, clave enmascarada, límites, peso, modelo por defecto, reintentos máximos). |
-| `GET /api/me/providers/catalog` | Los valores por defecto del catálogo (sin secretos): lo que se puede habilitar. Cada proveedor, y cada uno de sus modelos de decisión, lleva `data_use`: `null` o `{"policy": "logged" \| "trains_by_default", "note": "...", "opt_out_url": "https://..." \| null}`. El valor del modelo prevalece sobre el del proveedor. |
+| `GET /api/me/providers/catalog` | Los valores por defecto del catálogo (sin secretos): lo que se puede habilitar. Cada proveedor, y cada uno de sus modelos de decisión, lleva `data_use`: `null` o `{"policy": "logged" \| "trains_by_default", "note": "...", "opt_out_url": "https://..." \| null}`. El valor del modelo prevalece sobre el del proveedor. `chat_models_data_use` asocia los ids de los modelos de chat que tienen su propio aviso con el mismo objeto (el modelo por defecto de OpenRouter, `nvidia/nemotron-3-super-120b-a12b:free`). |
 | `GET /api/me/providers/debug` | Instantánea de diagnóstico (salud, cuarentena, latencia reciente) del usuario actual. |
 | `PATCH /api/me/providers/{name}` | Crea o actualiza clave / rpm / rpd / tpd / weight / default_model / max_retries de un proveedor. Enviar `api_key` vuelve a cifrar. |
 | `DELETE /api/me/providers/{name}` | Elimina la fila del usuario para ese proveedor. |

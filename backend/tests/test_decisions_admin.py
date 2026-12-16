@@ -545,6 +545,14 @@ async def test_catalog_endpoint_exposes_data_use(client):
     assert jev["data_use"] is None
 
 
+async def test_catalog_endpoint_exposes_chat_model_data_use(client):
+    by = {i["name"]: i for i in (await client.get("/api/me/providers/catalog")).json()}
+    chat = by["openrouter"]["chat_models_data_use"]
+    assert chat["nvidia/nemotron-3-super-120b-a12b:free"]["policy"] == "logged"
+    assert "nvidia/nemotron-3.5-decision-8b:free" not in chat
+    assert by["groq"]["chat_models_data_use"] == {}
+
+
 async def test_settings_routes_carry_data_use(client, seeded_session, regular_user):
     s = (await client.get("/api/decisions/settings")).json()
     nem = next(e for e in s["routes"] if e["model"] == "nemotron-3.5-decision-8b")
