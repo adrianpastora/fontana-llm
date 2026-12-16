@@ -1102,8 +1102,11 @@ scalar above (`shadow_rate`, `shadow_target`, `shadow_maintenance_rate`,
 `approve_min_rank_corr`, `approve_min_agreement`, `max_agreement_drop`,
 `paid_calibration_cap_usd`). Returns the same body as `GET`.
 
-- `400` — `shadow_rate` or `shadow_max_share` outside 0..1, unknown or
-  repeated chain model, or a model with no keyed route.
+- `400` — a rate, share or threshold (`shadow_rate`, `shadow_maintenance_rate`,
+  `shadow_max_share`, `approve_min_rank_corr`, `approve_min_agreement`,
+  `max_agreement_drop`) outside 0..1; `paid_calibration_cap_usd` or
+  `shadow_daily_cap` below 0; `shadow_target` or `approve_min_n` below 1;
+  unknown or repeated chain model, or a model with no keyed route.
 - `409` — the new chain changes the principal and `confirm_principal_change`
   is not true: `{"message": "...", "approvals_lost": N}`. An empty chain
   resets to the automatic default.

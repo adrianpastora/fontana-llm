@@ -86,7 +86,10 @@ async def test_provider(
 # ───────────── settings ─────────────
 
 _SCALAR_FIELDS = [f.name for f in dc_fields(DecisionSettings) if f.name not in ("chain", "updated_at")]
-_UNIT_FIELDS = ("shadow_rate", "shadow_max_share")
+_UNIT_FIELDS = ("shadow_rate", "shadow_max_share", "shadow_maintenance_rate",
+                "approve_min_rank_corr", "approve_min_agreement", "max_agreement_drop")
+_MIN_FIELDS = {"paid_calibration_cap_usd": 0, "shadow_daily_cap": 0,
+               "shadow_target": 1, "approve_min_n": 1}
 MAX_BATCH_LINES = 1000
 MAX_BATCH_BYTES = 5 * 1024 * 1024
 MAX_POINTS = 300
@@ -206,6 +209,9 @@ async def put_settings(
     for name in _UNIT_FIELDS:
         if name in changes and not 0 <= changes[name] <= 1:
             raise HTTPException(status_code=400, detail=f"{name} debe estar entre 0 y 1")
+    for name, low in _MIN_FIELDS.items():
+        if name in changes and changes[name] < low:
+            raise HTTPException(status_code=400, detail=f"{name} debe ser al menos {low}")
 
     if body.chain is not None:
         keyed = await router_core._keyed_providers(session, user.id)

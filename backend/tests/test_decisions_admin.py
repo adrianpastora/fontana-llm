@@ -195,8 +195,17 @@ async def test_settings_roundtrip_and_validation(client, seeded_session, regular
     assert j["chain"][1]["providers"] == ["cloudflare"]
     assert j["shadow_rate"] == 0.2 and j["shadow_max_share"] == 0.3 and j["approve_min_n"] == 100
 
-    for bad in ({"shadow_rate": 1.5}, {"shadow_rate": -0.1}, {"shadow_max_share": 2}):
-        assert (await client.put("/api/decisions/settings", json=bad)).status_code == 400
+    for bad in ({"shadow_rate": 1.5}, {"shadow_rate": -0.1}, {"shadow_max_share": 2},
+                {"shadow_maintenance_rate": 1.1}, {"approve_min_rank_corr": -0.5},
+                {"approve_min_agreement": 1.01}, {"max_agreement_drop": -0.01},
+                {"paid_calibration_cap_usd": -1}, {"shadow_daily_cap": -1},
+                {"shadow_target": 0}, {"approve_min_n": 0}):
+        r = await client.put("/api/decisions/settings", json=bad)
+        assert r.status_code == 400, (bad, r.text)
+    for ok in ({"shadow_daily_cap": 0}, {"paid_calibration_cap_usd": 0},
+               {"approve_min_rank_corr": 1}, {"shadow_target": 1}):
+        r = await client.put("/api/decisions/settings", json=ok)
+        assert r.status_code == 200, (ok, r.text)
     # a model without any keyed route
     r = await client.put("/api/decisions/settings", json={"chain": [{"model": "d1.2"}]})
     assert r.status_code == 400
