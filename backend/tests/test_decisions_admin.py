@@ -147,6 +147,10 @@ def _cand(row, model=CAND):
     return next(c for c in row["candidates"] if c["model"] == model)
 
 
+def ts_rpd(j):
+    return j["usage"]["typesafe"]["rpd"]
+
+
 @pytest.mark.asyncio
 async def test_settings_roundtrip_and_validation(client, seeded_session, regular_user):
     await _setup(seeded_session, regular_user.id, chain=False)
@@ -158,6 +162,8 @@ async def test_settings_roundtrip_and_validation(client, seeded_session, regular
     ts = next(x for x in models[PRINCIPAL]["routes"] if x["provider"] == "typesafe")
     assert ts["keyed"] is True and ts["paid"] is True and ts["price"] is not None
     assert models[PRINCIPAL]["keyed"] is True
+    assert j["usage"]["typesafe"] == {"requests": 0, "shadow": 0, "rpd": ts_rpd(j), "units": 0,
+                                      "shadow_units": 0, "budget": None}
 
     r = await client.put("/api/decisions/settings", json={
         "chain": [{"model": PRINCIPAL}, {"model": CAND, "providers": ["cloudflare"]}],
@@ -262,6 +268,7 @@ async def test_pair_detail_points_capped_300(client, seeded_session, regular_use
     assert j["approval"] is None and j["knots"]["_"] == [[0.0, 0.0], [1.0, 1.0]]
     assert [v["version"] for v in j["versions"]] == [1]
     assert j["versions"][0]["metrics"]["n"] == 250
+    assert j["gate_reasons"] == []
 
 
 @pytest.mark.asyncio
@@ -273,6 +280,7 @@ async def test_approve_gate_409_reasons(client, seeded_session, regular_user):
     r = await client.post(f"/api/decisions/pairs/{fp}/{CAND}/approve", json={})
     assert r.status_code == 409
     assert r.json()["detail"]["reasons"]
+    assert (await client.get(f"/api/decisions/pairs/{fp}/{CAND}")).json()["gate_reasons"]
     await _map(seeded_session, uid, fp, GOOD)
     r = await client.post(f"/api/decisions/pairs/{fp}/{CAND}/approve", json={"version": 2})
     assert r.status_code == 200, r.text

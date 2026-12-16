@@ -23,6 +23,7 @@ from ..decisions.questions_repo import QuestionsRepository
 from ..decisions.settings_repo import DecisionSettings, SettingsRepository
 from ..decisions.schema import DecisionRequest, FreeAIControls
 from ..providers import ProviderError, catalog
+from ..repositories.budget_repo import BudgetRepository
 from ..repositories.user_provider_repo import UserProviderRepository
 from ..security import get_current_user
 
@@ -136,6 +137,34 @@ def _routes_view(keyed: dict) -> list[dict]:
     return out
 
 
+async def _usage_view(session: AsyncSession, user_id: int, keyed: dict) -> dict:
+    """Today's quota per keyed decision provider: real vs shadow requests
+    (the same rolling 24 h window the reservation uses) and budget units."""
+    rows = (await session.execute(text(
+        "SELECT provider_name, COUNT(*) FILTER (WHERE shadow) AS shadow, "
+        "COUNT(*) FILTER (WHERE NOT shadow) AS real FROM rate_events "
+        "WHERE user_id = :u AND kind = 'decision' "
+        "AND occurred_at >= EXTRACT(EPOCH FROM NOW()) - 86400 GROUP BY provider_name"),
+        {"u": user_id})).mappings().all()
+    counts = {r["provider_name"]: r for r in rows}
+    budget = BudgetRepository(session)
+    out: dict[str, dict] = {}
+    for name, dto in keyed.items():
+        if not catalog.decision_models(name):
+            continue
+        c = counts.get(name)
+        entry = catalog.get(name)
+        units, shadow_units = await budget.used_today(user_id, name)
+        out[name] = {
+            "requests": int(c["real"]) if c else 0,
+            "shadow": int(c["shadow"]) if c else 0,
+            "rpd": dto.rpd_limit,
+            "units": units, "shadow_units": shadow_units,
+            "budget": entry.daily_budget_units if entry else None,
+        }
+    return out
+
+
 async def _principal(session: AsyncSession, user_id: int) -> Optional[str]:
     chain = await router_core.effective_chain(session, user_id)
     return chain[0].model if chain else None
@@ -154,6 +183,7 @@ async def get_settings(
     out["chain_is_default"] = not s.chain
     out["updated_at"] = s.updated_at
     out["routes"] = _routes_view(keyed)
+    out["usage"] = await _usage_view(session, user.id, keyed)
     return out
 
 
@@ -240,6 +270,7 @@ async def _candidate_status(
     return {
         "model": candidate, "status": status, "n": n,
         "version": latest.version if latest else None,
+        "approved_version": appr.map_version if appr is not None and appr.state == "approved" else None,
         "metrics": latest.metrics if latest else None,
     }
 
@@ -367,6 +398,7 @@ async def get_pair(
     q, principal = await _pair_context(session, user.id, fp)
     maps = MapsRepository(session)
     versions = await maps.versions(user.id, fp, principal, candidate)
+    settings = await SettingsRepository(session).get(user.id)
     rows = (await session.execute(text(
         "SELECT ref_answer, cand_answer FROM decision_samples WHERE user_id = :u "
         "AND fingerprint = :fp AND reference_model = :ref AND candidate_model = :cand "
@@ -379,6 +411,9 @@ async def get_pair(
                       "created_at": v.created_at} for v in versions],
         "approval": _approval_view(await maps.approval(user.id, fp, principal, candidate)),
         "knots": versions[-1].knots if versions else None,
+        # Why the latest version cannot be approved yet (empty = it can).
+        "gate_reasons": (calibration.meets_gates(versions[-1].metrics, settings)
+                         if versions else ["no hay versiones del mapa"]),
         "points": _points(q["type"], rows),
     }
 

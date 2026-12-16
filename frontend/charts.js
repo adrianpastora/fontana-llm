@@ -572,3 +572,50 @@ function renderHistoricalByModel(data) {
   }).join("");
   el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${bars}</svg>`;
 }
+
+// Equivalence curve of a decision pair: candidate answer (x) -> principal answer (y),
+// both 0-1. `points` are `{key, x, y}` samples, `knots` maps key -> [[x, y], ...].
+// The dashed diagonal is "same scale", so the gap to it is what the conversion fixes.
+function renderCalibrationCurve(el, points, knots) {
+  const keys = [...new Set([...(points || []).map((p) => p.key), ...Object.keys(knots || {})])];
+  if (!keys.length) {
+    el.innerHTML = `<div class="chart-card__empty">todavía no hay muestras ni curva</div>`;
+    return;
+  }
+  const colors = ["var(--amber)", "var(--cyan)", "var(--moss)", "var(--rose)", "var(--amber-soft)"];
+  const color = (k) => colors[keys.indexOf(k) % colors.length];
+  const W = 360, H = 340, L = 44, R = 14, T = 12, B = 44;
+  const pw = W - L - R, ph = H - T - B;
+  const sx = (v) => (L + Math.max(0, Math.min(1, v)) * pw).toFixed(1);
+  const sy = (v) => (T + (1 - Math.max(0, Math.min(1, v))) * ph).toFixed(1);
+  const ticks = [0, 0.25, 0.5, 0.75, 1];
+  const grid = ticks.map((t) => `
+    <line class="svg-grid" x1="${sx(t)}" y1="${sy(0)}" x2="${sx(t)}" y2="${sy(1)}" />
+    <line class="svg-grid" x1="${sx(0)}" y1="${sy(t)}" x2="${sx(1)}" y2="${sy(t)}" />
+    <text class="svg-label" x="${sx(t)}" y="${Number(sy(0)) + 14}" text-anchor="middle">${String(t).replace(".", ",")}</text>
+    <text class="svg-label" x="${L - 8}" y="${Number(sy(t)) + 3}" text-anchor="end">${String(t).replace(".", ",")}</text>
+  `).join("");
+  const dots = (points || []).map((p) =>
+    `<circle class="svg-dot" cx="${sx(p.x)}" cy="${sy(p.y)}" r="2.6" style="fill:${color(p.key)}" />`).join("");
+  const curves = Object.entries(knots || {}).map(([k, ks]) => {
+    if (!ks || !ks.length) return "";
+    const d = ks.map((kn, i) => `${i ? "L" : "M"}${sx(kn[0])},${sy(kn[1])}`).join(" ");
+    return `<path class="svg-line" d="${d}" style="stroke:${color(k)}" />`;
+  }).join("");
+  const legend = keys.length > 1 || keys[0] !== "_"
+    ? keys.map((k, i) => `<g transform="translate(${L + 8 + i * 70},${T + 12})">
+        <rect width="8" height="8" y="-8" style="fill:${color(k)}" />
+        <text class="svg-label" x="12" y="0">${escapeSvg(k)}</text></g>`).join("")
+    : "";
+  el.innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"
+         aria-label="curva de equivalencia entre el suplente y el principal">
+      ${grid}
+      <line class="svg-axis" x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(0)}" />
+      <line class="svg-axis" x1="${sx(0)}" y1="${sy(0)}" x2="${sx(0)}" y2="${sy(1)}" />
+      <line class="svg-grid" x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(1)}" style="stroke-dasharray:6 4" />
+      ${dots}${curves}${legend}
+      <text class="svg-label" x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">suplente (lo que contesta)</text>
+      <text class="svg-label" transform="translate(11,${T + ph / 2}) rotate(-90)" text-anchor="middle">principal (a lo que equivale)</text>
+    </svg>`;
+}

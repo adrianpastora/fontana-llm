@@ -664,6 +664,10 @@ ribbonTabs.forEach((tab) => {
     if (tab.dataset.tab === "analytics") refreshAnalytics();
     if (tab.dataset.tab === "strategy") refreshStrategies();
     if (tab.dataset.tab === "users") refreshUsers();
+    if (window.FreeAIDecisions) {
+      if (tab.dataset.tab === "decisions") window.FreeAIDecisions.init();
+      else window.FreeAIDecisions.leave();
+    }
     // mobile: close drawer & update active label
     ribbonItems.classList.remove("ribbon__items--open");
     ribbonBurger.classList.remove("ribbon__burger--open");
@@ -1000,6 +1004,13 @@ function _renderDecisionForm(box, providerName, guide) {
     }
   });
 }
+
+// Shared with decisions.js (a separate script, loaded after this one).
+window.FreeAI = {
+  adminApi, AuthError, escapeHtml, paidLabel, openSetupWizard, showLoginModal,
+  catalogInfo: () => _catalogInfo,
+  hasGuide: (name) => !!(PROVIDER_GUIDES[name] && PROVIDER_GUIDES[name].kind === "decision"),
+};
 
 document.addEventListener("click", (e) => {
   if (e.target.closest("#wizardModalClose") || e.target.closest("#wizardModal > .modal__backdrop")) {

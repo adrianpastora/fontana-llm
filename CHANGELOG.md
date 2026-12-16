@@ -13,6 +13,19 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.16.0] — 2026-12-16
+
+### Added
+- **Decisiones tab in the panel.** Plain-language explainer, decision-provider
+  cards (paid routes tagged, quota usage, key wizard), chain editor with
+  principal-change confirmation, questions table with per-fallback status,
+  pair detail with calibration curve, approve/suspend/revoke and cut points,
+  shadow/settings form, JSONL calibration batches with 2 s progress polling
+  and dead-jobs list.
+- `GET /api/decisions/settings` now returns per-provider `usage`; pair detail
+  returns `gate_reasons`; question candidates return `approved_version`.
+- `scripts/seed_decision_demo.py` (local demos only).
+
 ## [0.15.0] — 2026-12-16
 
 ### Added
