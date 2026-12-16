@@ -88,7 +88,7 @@ normalizable.
 | `liquid` | `d1.2`, `d1.3`, `d1.3-ultra` | $2 of credit once at sign-up | catalog marks it free (see note) | 128 | none |
 | `perplexity` | `pplx-decider-flash-v1.3`, `pplx-decider-v1.3` | none (about $0.02 per million tokens) | paid | none verified | none |
 | `typesafe` | `jev-1.14` | none ($0.042 per million input tokens, prepaid) | paid | none verified | none |
-| `openrouter` | `typesafe/jev-1.14`, `cloudflare/clef-flash`, `liquid/d1.2`, `inception/mercury-decide` | none verified for decisions | paid routes | none verified | none (uses your OpenRouter key) |
+| `openrouter` | `typesafe/jev-1.14`, `cloudflare/clef-flash`, `liquid/d1.2`, `inception/mercury-decide`, `nemotron-3.5-decision-8b` (route `nvidia/nemotron-3.5-decision-8b:free`) | Nemotron 3.5 Decision only (OpenRouter free-model limits) | paid routes, except Nemotron | none verified | none (uses your OpenRouter key) |
 
 Notes:
 
@@ -102,7 +102,14 @@ Notes:
   fail like any other provider error and the route goes to quarantine. The
   panel shows the credit only as a note.
 - OpenRouter decision routes share your existing OpenRouter key and card
-  (`kinds = chat + decision`). They are always paid.
+  (`kinds = chat + decision`). They are paid, except
+  `nvidia/nemotron-3.5-decision-8b:free`.
+- `nemotron-3.5-decision-8b` (NVIDIA, served by NVIDIA, 131,072 tokens of
+  context, text only) is free through OpenRouter, but NVIDIA logs what you
+  send to that free endpoint. Its route carries a data-use notice (see
+  [Data-use notices](#data-use-notices)), so it is **never chosen
+  automatically**: you use it only by putting it in your chain or naming it
+  in a request's `model`.
 - `inception/mercury-decide` is the only model that has OpenRouter as its only
   route.
 
@@ -177,7 +184,9 @@ each has at least one route with a key you configured.
 
 **Automatic default.** If you never configured a chain, FreeAI uses a
 single-model chain: the first model in the catalog order for which you have a
-keyed **free** route. A paid-only model is never chosen automatically.
+keyed **free** route with no data-use notice. A paid-only model, or one whose
+only keyed free routes carry a data-use notice (such as
+`nemotron-3.5-decision-8b`), is never chosen automatically.
 
 **Which routes a chain entry may use.** In catalog order, free routes first,
 then paid, direct providers before OpenRouter inside each group. A paid route
@@ -383,6 +392,25 @@ Rules:
     reached, and closed as `dead` when the cap is `0` or the route has no price.
 - Only calibration traffic is subject to the cap. Real traffic is not.
 
+## Data-use notices
+
+Some free tiers let the provider log your prompts or train on them. The
+catalog marks those providers and routes with a `data_use` policy:
+
+| Policy | Meaning | Panel tag |
+|---|---|---|
+| `trains_by_default` | The provider may train on what you send unless you turn it off. | `trains on your data` |
+| `logged` | The free tier logs what you send; do not send personal or confidential data. | `logged` |
+
+A route's own notice overrides its provider's. Today Gemini, NVIDIA and the
+free Nemotron routes on OpenRouter are `logged`; Mistral and Cohere are
+`trains_by_default`. The key wizard shows the notice (with a "Turn it off"
+link when the provider has an opt-out page), and the provider cards and the
+chain rows show the tag, with the full note on hover.
+
+A decision route with a notice is never part of the automatic default chain.
+It still works when you choose it by hand.
+
 ## Shadow sampling and batches
 
 **Shadow.** After a good answer from the **principal** (with at least one
@@ -464,8 +492,8 @@ browser. The **DECISION** view has, top to bottom:
 
 1. A short, always visible "WHAT IS THIS?" text with the Jev/Clef example.
 2. **PROVIDERS**: cards for decision providers only, with the free tier, the
-   paid tag, today's quota (real requests, shadow requests, and Neurons where
-   they apply) and the key wizard.
+   paid tag, the data-use tag where there is one, today's quota (real
+   requests, shadow requests, and Neurons where they apply) and the key wizard.
 3. **CHAIN**: sortable list; the first one is marked "primary". Changing
    the primary asks for confirmation and says how many approvals are lost.
 4. **QUESTIONS**: one row per fingerprint (short hash, last id, profile,

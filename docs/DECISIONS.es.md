@@ -89,7 +89,7 @@ convierte. Las peticiones con `assets` tampoco son normalizables.
 | `liquid` | `d1.2`, `d1.3`, `d1.3-ultra` | 2 $ de crédito una sola vez al registrarse | el catálogo lo marca como gratuito (consulta la nota) | 128 | ninguno |
 | `perplexity` | `pplx-decider-flash-v1.3`, `pplx-decider-v1.3` | ninguna (unos 0,02 $ por millón de tokens) | de pago | ninguno verificado | ninguno |
 | `typesafe` | `jev-1.14` | ninguna (0,042 $ por millón de tokens de entrada, prepago) | de pago | ninguno verificado | ninguno |
-| `openrouter` | `typesafe/jev-1.14`, `cloudflare/clef-flash`, `liquid/d1.2`, `inception/mercury-decide` | ninguna verificada para decisiones | rutas de pago | ninguno verificado | ninguno (usa tu clave de OpenRouter) |
+| `openrouter` | `typesafe/jev-1.14`, `cloudflare/clef-flash`, `liquid/d1.2`, `inception/mercury-decide`, `nemotron-3.5-decision-8b` (ruta `nvidia/nemotron-3.5-decision-8b:free`) | solo Nemotron 3.5 Decision (límites de los modelos gratuitos de OpenRouter) | rutas de pago, salvo Nemotron | ninguno verificado | ninguno (usa tu clave de OpenRouter) |
 
 Notas:
 
@@ -104,7 +104,14 @@ Notas:
   error de proveedor y la ruta pasa a cuarentena. El panel muestra el crédito
   solo como una nota.
 - Las rutas de decisión de OpenRouter comparten tu clave y tu tarjeta de
-  OpenRouter existentes (`kinds = chat + decision`). Siempre son de pago.
+  OpenRouter existentes (`kinds = chat + decision`). Son de pago, salvo
+  `nvidia/nemotron-3.5-decision-8b:free`.
+- `nemotron-3.5-decision-8b` (NVIDIA, servido por NVIDIA, 131.072 tokens de
+  contexto, solo texto) es gratuito a través de OpenRouter, pero NVIDIA
+  registra lo que envías a ese endpoint gratuito. Su ruta lleva un aviso de uso
+  de datos (consulta [Avisos de uso de datos](#avisos-de-uso-de-datos)), así que
+  **nunca se elige automáticamente**: solo se usa si lo pones en tu cadena o lo
+  nombras en el `model` de una petición.
 - `inception/mercury-decide` es el único modelo que tiene OpenRouter como única
   ruta.
 
@@ -182,8 +189,9 @@ uno tenga al menos una ruta con una clave que hayas configurado.
 
 **Valor por defecto automático.** Si nunca configuraste una cadena, FreeAI usa
 una cadena de un solo modelo: el primero, en el orden del catálogo, para el que
-tengas una ruta **gratuita** con clave. Un modelo solo de pago nunca se elige
-automáticamente.
+tengas una ruta **gratuita** con clave y sin aviso de uso de datos. Un modelo
+solo de pago, o uno cuyas únicas rutas gratuitas con clave llevan un aviso de
+uso de datos (como `nemotron-3.5-decision-8b`), nunca se elige automáticamente.
 
 **Qué rutas puede usar una entrada de la cadena.** En el orden del catálogo:
 primero las rutas gratuitas, luego las de pago, y dentro de cada grupo los
@@ -405,6 +413,26 @@ OpenRouter. Reglas:
     no tiene precio.
 - Solo el tráfico de calibración está sujeto al tope. El tráfico real no.
 
+## Avisos de uso de datos
+
+Algunas capas gratuitas permiten al proveedor registrar tus prompts o entrenar
+con ellos. El catálogo marca esos proveedores y rutas con una política `data_use`:
+
+| Política | Significado | Etiqueta del panel |
+|---|---|---|
+| `trains_by_default` | El proveedor puede entrenar con lo que envías salvo que lo desactives. | `trains on your data` |
+| `logged` | La capa gratuita registra lo que envías; no envíes datos personales ni confidenciales. | `logged` |
+
+El aviso propio de una ruta prevalece sobre el de su proveedor. Hoy Gemini,
+NVIDIA y las rutas gratuitas de Nemotron en OpenRouter son `logged`; Mistral y
+Cohere son `trains_by_default`. El asistente de claves muestra el aviso (con un
+enlace "Turn it off" cuando el proveedor tiene una página para desactivarlo), y
+las tarjetas de proveedor y las filas de la cadena muestran la etiqueta, con la
+nota completa al pasar el ratón.
+
+Una ruta de decisión con aviso nunca entra en la cadena automática por defecto.
+Sigue funcionando cuando la eliges a mano.
+
 ## Muestreo en sombra y lotes
 
 **Sombra (shadow).** Tras una buena respuesta del **principal** (con al menos
@@ -490,8 +518,9 @@ elección. La vista **DECISION** tiene, de arriba abajo:
 
 1. Un texto corto, siempre visible, "WHAT IS THIS?" con el ejemplo de Jev/Clef.
 2. **PROVIDERS**: tarjetas solo de proveedores de decisión, con la capa
-   gratuita, la etiqueta de pago, la cuota de hoy (peticiones reales,
-   peticiones en sombra y Neurons donde correspondan) y el asistente de claves.
+   gratuita, la etiqueta de pago, la etiqueta de uso de datos si la hay, la
+   cuota de hoy (peticiones reales, peticiones en sombra y Neurons donde
+   correspondan) y el asistente de claves.
 3. **CHAIN**: lista ordenable; el primero lleva la marca "primary". Cambiar
    el principal pide confirmación e indica cuántas aprobaciones se pierden.
 4. **QUESTIONS**: una fila por huella (hash corto, último id, perfil, número de

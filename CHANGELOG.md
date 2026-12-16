@@ -13,6 +13,23 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+### Added
+- **Free Nemotron 3.5 Decision route.** `nemotron-3.5-decision-8b` through
+  OpenRouter (`nvidia/nemotron-3.5-decision-8b:free`), at no cost with your
+  OpenRouter key. NVIDIA logs what you send to it, so it is used only when you
+  pick it.
+- **Data-use notices.** The provider catalog has a `data_use` policy
+  (`logged` or `trains_by_default`, with a note and an optional opt-out link)
+  for Gemini, Mistral, Cohere, NVIDIA and the free Nemotron routes. It is
+  exposed on `GET /api/me/providers/catalog` and on each route of
+  `GET /api/decisions/settings`; the panel shows it in the key wizards and as a
+  tag on provider cards and chain rows.
+
+### Changed
+- **The automatic decision chain skips routes with a data-use notice.** When
+  you have no chain configured, a model counts only if it has a keyed free
+  route with no `data_use` notice.
+
 ## [0.16.2] — 2026-12-16
 
 ### Added

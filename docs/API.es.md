@@ -928,7 +928,7 @@ donde residen las credenciales.
 | Método + ruta | Finalidad |
 |---|---|
 | `GET /api/me/providers` | Lista la configuración por proveedor del usuario actual (`enabled`, clave enmascarada, límites, peso, modelo por defecto, reintentos máximos). |
-| `GET /api/me/providers/catalog` | Los valores por defecto del catálogo (sin secretos): lo que se puede habilitar. |
+| `GET /api/me/providers/catalog` | Los valores por defecto del catálogo (sin secretos): lo que se puede habilitar. Cada proveedor, y cada uno de sus modelos de decisión, lleva `data_use`: `null` o `{"policy": "logged" \| "trains_by_default", "note": "...", "opt_out_url": "https://..." \| null}`. El valor del modelo prevalece sobre el del proveedor. |
 | `GET /api/me/providers/debug` | Instantánea de diagnóstico (salud, cuarentena, latencia reciente) del usuario actual. |
 | `PATCH /api/me/providers/{name}` | Crea o actualiza clave / rpm / rpd / tpd / weight / default_model / max_retries de un proveedor. Enviar `api_key` vuelve a cifrar. |
 | `DELETE /api/me/providers/{name}` | Elimina la fila del usuario para ese proveedor. |
@@ -1086,11 +1086,17 @@ Los ajustes del usuario, la cadena efectiva y los datos que necesitan las tarjet
   "updated_at": null,
   "routes": [{"model": "clef-flash", "keyed": true,
               "routes": [{"provider": "cloudflare", "model_id": "clef-flash",
-                          "keyed": true, "paid": false, "price": 0.0}]}],
+                          "keyed": true, "paid": false, "price": 0.0,
+                          "data_use": null}]}],
   "usage": {"cloudflare": {"requests": 12, "shadow": 3, "rpd": null,
                            "units": 4210, "shadow_units": 980, "budget": 10000}}
 }
 ```
+
+Cada ruta lleva `data_use`, con la misma forma que en
+`GET /api/me/providers/catalog`. Una ruta con `data_use` no nulo (por ejemplo
+`openrouter` / `nvidia/nemotron-3.5-decision-8b:free`, `logged`) nunca la usa la
+cadena automática por defecto.
 
 `usage` abarca los proveedores de decisión con clave (24 h móviles de peticiones y las
 unidades de presupuesto del día UTC).
