@@ -13,6 +13,42 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.16.1] — 2026-12-16
+
+### Fixed
+- **Decision route ids resolve free-first.** A `model` given as an aggregator
+  route id (e.g. an OpenRouter id) now means its canonical model and tries the
+  free routes first; only `openrouter/<route id>` pins the paid route (spec
+  §5.8). A route id with only a free key no longer answers 503.
+- **Paid calibration gate per chosen route.** With `paid_calibration_cap_usd`
+  at 0 a paid-only backup is not enqueued for shadow; under a cap each paid
+  candidate is gated on its own route and month spend, and one that hits the
+  cap is skipped (`paid_cap`) without blocking the others. Batch items are gated
+  on the principal route they would use: cap reached defers to next month, cap
+  0 or no price marks the job dead.
+- **Unpriced paid routes are blocked** for calibration (`paid_unpriced`)
+  instead of running with unknown cost.
+- **Calibration batches register their questions**, so the hourly refit builds
+  maps from batch samples.
+- **Deferred jobs have a maximum age** (35 days); older ones go `dead` instead
+  of deferring forever.
+- **Reservations are refunded** if recording a decision's usage fails after the
+  provider answered.
+- Saving or resetting a provider key clears the quarantine of every kind
+  (chat and decision), not only chat.
+- The provider test call (`POST /api/decisions/providers/{name}/test`) uses
+  strategy `decision_test`: it no longer registers questions or enqueues
+  shadow jobs.
+- Batch uploads larger than 5 MB answer `413`.
+- Pair endpoints answer `404` for a candidate that is neither a backup of the
+  chain nor has pair data.
+- A malformed stored chain answers `422` instead of `500`, and a `PUT` with a
+  valid chain overwrites it.
+- `PUT /api/decisions/settings` rejects out-of-range values: rates, shares and
+  thresholds outside 0..1, negative caps, `shadow_target`/`approve_min_n` < 1.
+- Cloudflare `account_id` must be 32 lowercase hex characters; anything else
+  fails as an auth error before a URL is built.
+
 ## [0.16.0] — 2026-12-16
 
 ### Added

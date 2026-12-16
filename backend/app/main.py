@@ -50,7 +50,7 @@ log = get_logger("freeai")
 app = FastAPI(
     title="FreeAI Orchestrator",
     description="Unified API that orchestrates multiple free AI provider tiers.",
-    version="0.16.0",
+    version="0.16.1",
     lifespan=lifespan,
 )
 
