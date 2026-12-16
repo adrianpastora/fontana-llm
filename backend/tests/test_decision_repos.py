@@ -8,9 +8,11 @@ from sqlalchemy import text
 
 from app.decisions.fingerprint import fingerprint
 from app.decisions.questions_repo import QuestionsRepository
+from app.decisions import router_core
 from app.decisions.router_core import ChainEntry
 from app.decisions.schema import Question
 from app.decisions.settings_repo import SettingsRepository
+from app.repositories.user_provider_repo import UserProviderRepository
 
 from .decision_fakes import fake_decision_registry  # noqa: F401
 from .test_decisions_endpoint import _body, client, keys, uid  # noqa: F401
@@ -174,3 +176,28 @@ async def test_shadow_strategy_does_not_touch_questions(client, keys, fake_decis
     async with sessionmaker() as s, httpx.AsyncClient() as http:
         await router_core.decide(s, uid, req, FreeAIControls(), client=http)
     assert len(await _rows(sessionmaker, uid)) == 3
+
+
+# ── routes with a data-use notice are manual only ────────────────────────────
+
+async def _openrouter_only(seeded_session, uid):
+    await UserProviderRepository(seeded_session).upsert(uid, "openrouter", api_key="k")
+    await seeded_session.commit()
+
+
+async def test_default_chain_skips_data_use_routes(seeded_session, uid):  # noqa: F811
+    # Only an OpenRouter key: its one free decision route is Nemotron, which logs use.
+    await _openrouter_only(seeded_session, uid)
+    assert await router_core.default_chain(seeded_session, uid) == []
+
+
+async def test_nemotron_by_hand_uses_free_route(client, fake_decision_registry,  # noqa: F811
+                                                sessionmaker, seeded_session, uid):
+    await _openrouter_only(seeded_session, uid)
+    async with sessionmaker() as s:
+        await SettingsRepository(s).put(uid, chain=[ChainEntry("nemotron-3.5-decision-8b")])
+        await s.commit()
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="freeai"))
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["provider"] == "openrouter"
+    assert [c.model for c in fake_decision_registry.calls] == ["nvidia/nemotron-3.5-decision-8b:free"]

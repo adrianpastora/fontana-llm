@@ -140,9 +140,12 @@ async def default_chain(session: AsyncSession, user_id: int) -> list[ChainEntry]
     """First catalog decision model the user has a keyed route for."""
     keyed = await _keyed_providers(session, user_id)
     for canon in known_canonicals():
-        # Automatic choice: only models with a keyed free route. A paid-only
-        # model is used when the user picks it explicitly, never by default.
-        if any(not catalog.is_paid(*r) for r in candidate_routes(ChainEntry(canon), keyed)):
+        # Automatic choice: only models with a keyed free route that carries
+        # no data-use notice (trains on / logs what you send). Paid-only
+        # models and noticed routes are used when the user picks them
+        # explicitly, never by default.
+        if any(not catalog.is_paid(*r) and catalog.data_use_for(*r) is None
+               for r in candidate_routes(ChainEntry(canon), keyed)):
             return [ChainEntry(canon)]
     return []
 
