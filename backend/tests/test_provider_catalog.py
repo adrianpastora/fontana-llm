@@ -9,7 +9,8 @@ import pytest
 from app.orchestrator import Orchestrator, _Candidate
 from app.providers import PROVIDER_REGISTRY, catalog
 from app.providers.catalog import (
-    CATALOG, CATALOG_VERSION, canonical_model, decision_models, decision_routes, is_paid, model_chain,
+    CATALOG, CATALOG_VERSION, DataUse, canonical_model, data_use_for, data_use_json, decision_models,
+    decision_routes, is_paid, model_chain,
 )
 from app.providers.base import (
     AUTH_QUARANTINE_S,
@@ -263,4 +264,48 @@ def test_openrouter_decision_models_not_in_chat_chain():
 
 
 def test_catalog_version_bumped():
-    assert CATALOG_VERSION == "2026-12-14"
+    assert CATALOG_VERSION == "2026-12-16"
+
+
+# ── data use notices + free Nemotron route ───────────────────────────────────
+
+def test_nemotron_free_route():
+    routes = decision_routes("nemotron-3.5-decision-8b")
+    assert routes == [("openrouter", "nvidia/nemotron-3.5-decision-8b:free")]
+    assert not is_paid(*routes[0])
+    assert canonical_model("openrouter", "nvidia/nemotron-3.5-decision-8b:free") == "nemotron-3.5-decision-8b"
+    assert data_use_for(*routes[0]).policy == "logged"
+
+
+def test_nemotron_not_in_chat_chain():
+    assert "nvidia/nemotron-3.5-decision-8b:free" not in model_chain("openrouter", None)
+
+
+def test_data_use_model_overrides_provider():
+    assert data_use_for("openrouter", "nvidia/nemotron-3.5-decision-8b:free").policy == "logged"
+    assert data_use_for("openrouter", "typesafe/jev-1.14") == CATALOG["openrouter"].data_use
+    assert data_use_for("nope") is None
+
+
+def test_data_use_values_valid():
+    for name, p in CATALOG.items():
+        for du in [p.data_use, *(m.data_use for m in p.models)]:
+            if du:
+                assert du.policy in ("trains_by_default", "logged") and du.note
+                assert du.opt_out_url is None or du.opt_out_url.startswith("https://")
+
+
+def test_data_use_json():
+    assert data_use_json(None) is None
+    assert data_use_json(DataUse("logged", "n")) == {"policy": "logged", "note": "n", "opt_out_url": None}
+
+
+def test_data_use_marked_providers():
+    assert CATALOG["mistral"].data_use.policy == "trains_by_default"
+    assert CATALOG["mistral"].data_use.opt_out_url.startswith("https://")
+    assert CATALOG["gemini"].data_use.policy == "logged"
+    assert CATALOG["cohere"].data_use.policy == "trains_by_default"
+    assert CATALOG["nvidia"].data_use.policy == "logged"
+    assert data_use_for("openrouter", "nvidia/nemotron-3-super-120b-a12b:free").policy == "logged"
+    for clean in ("groq", "cloudflare", "perplexity", "typesafe", "openrouter", "liquid"):
+        assert CATALOG[clean].data_use is None

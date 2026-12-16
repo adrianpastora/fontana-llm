@@ -26,7 +26,25 @@ from typing import Optional
 
 # Bump on every edit below. Stored in app_config.catalog_version; a mismatch
 # at startup triggers a sync of catalog rows + seed prices.
-CATALOG_VERSION = "2026-12-14"
+CATALOG_VERSION = "2026-12-16"
+
+
+@dataclass(frozen=True)
+class DataUse:
+    """What the provider does with what you send, when it is more than
+    serving the request. Shown in the panel; routes carrying one are never
+    picked automatically for a decision chain."""
+    # "trains_by_default" (opt-out may exist) or "logged" (no opt-out).
+    policy: str
+    note: str
+    opt_out_url: Optional[str] = None
+
+
+NVIDIA_FREE_LOGGED = DataUse(
+    "logged",
+    "NVIDIA logs free-endpoint use for security and to improve its products. "
+    "The logged data is not linked to your identity.",
+)
 
 
 @dataclass(frozen=True)
@@ -57,6 +75,8 @@ class CatalogModel:
     canonical: Optional[str] = None
     # None = inherit CatalogProvider.paid.
     paid: Optional[bool] = None
+    # None = inherit CatalogProvider.data_use.
+    data_use: Optional[DataUse] = None
 
 
 @dataclass(frozen=True)
@@ -90,6 +110,7 @@ class CatalogProvider:
     # Extra credentials besides the API key (e.g. Cloudflare account id).
     extra_fields: tuple[str, ...] = ()
     paid_note: str = ""
+    data_use: Optional[DataUse] = None
 
     @property
     def default_model(self) -> str:
@@ -118,6 +139,12 @@ CATALOG: dict[str, CatalogProvider] = {
     ),
     "gemini": CatalogProvider(
         name="gemini",
+        # https://ai.google.dev/gemini-api/terms (Unpaid Services)
+        data_use=DataUse(
+            "logged",
+            "Free tier: Google uses your prompts and responses to improve its products, "
+            "and human reviewers may read them. The paid tier is not used this way.",
+        ),
         quota_scope="model",
         models=(
             CatalogModel("gemini-3.5-flash", 1_048_576, ("chat", "vision", "tools", "long_context", "reasoning")),
@@ -140,6 +167,13 @@ CATALOG: dict[str, CatalogProvider] = {
     ),
     "mistral": CatalogProvider(
         name="mistral",
+        # https://help.mistral.ai/en/articles/347617
+        data_use=DataUse(
+            "trains_by_default",
+            "Free plan: Mistral may use your inputs and outputs to train its models. "
+            "Turn it off in the admin console under Privacy.",
+            "https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training",
+        ),
         models=(
             CatalogModel("mistral-small-latest", 128_000, ("chat", "tools"), price=(0.20, 0.60)),
             CatalogModel("mistral-medium-latest", 128_000, ("chat", "tools", "reasoning")),
@@ -203,7 +237,8 @@ CATALOG: dict[str, CatalogProvider] = {
     "openrouter": CatalogProvider(
         name="openrouter",
         models=(
-            CatalogModel("nvidia/nemotron-3-super-120b-a12b:free", 262_144, ("chat", "reasoning"), price=(0.0, 0.0)),
+            CatalogModel("nvidia/nemotron-3-super-120b-a12b:free", 262_144, ("chat", "reasoning"), price=(0.0, 0.0),
+                         data_use=NVIDIA_FREE_LOGGED),
             CatalogModel("google/gemma-4-31b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
             CatalogModel("nvidia/nemotron-3-ultra-550b-a55b:free", 1_000_000, ("chat", "reasoning"), price=(0.0, 0.0)),
             CatalogModel("google/gemma-4-26b-a4b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
@@ -217,6 +252,11 @@ CATALOG: dict[str, CatalogProvider] = {
                          paid=True, canonical="d1.2", decision=DecisionSpec(max_questions=128)),
             CatalogModel("inception/mercury-decide", capabilities=("decision",), auto_fallback=False,
                          paid=True, canonical="mercury-decide", decision=DecisionSpec()),
+            # Free, served by NVIDIA only; never picked automatically (data_use).
+            # https://openrouter.ai/nvidia/nemotron-3.5-decision-8b:free
+            CatalogModel("nvidia/nemotron-3.5-decision-8b:free", 131_072, capabilities=("decision",),
+                         auto_fallback=False, price=(0.0, 0.0), canonical="nemotron-3.5-decision-8b",
+                         decision=DecisionSpec(), data_use=NVIDIA_FREE_LOGGED),
         ),
         kinds=("chat", "decision"),
         rpm_limit=20, rpd_limit=50, tpd_limit=None, weight=0.7,
@@ -233,6 +273,11 @@ CATALOG: dict[str, CatalogProvider] = {
     ),
     "cohere": CatalogProvider(
         name="cohere",
+        # https://cohere.com/privacy
+        data_use=DataUse(
+            "trains_by_default",
+            "Trial keys: Cohere may use your inputs and outputs (de-identified) for research and development.",
+        ),
         models=(
             CatalogModel("command-r-08-2024", 128_000, ("chat", "tools", "rag"), price=(0.15, 0.60)),
             CatalogModel("command-r7b-12-2024", 128_000, ("chat",), note="smallest", price=(0.0375, 0.15)),
@@ -247,6 +292,11 @@ CATALOG: dict[str, CatalogProvider] = {
     ),
     "nvidia": CatalogProvider(
         name="nvidia",
+        # NVIDIA API Trial Terms of Service
+        data_use=DataUse(
+            "logged",
+            "Trial API: NVIDIA may use what you send to improve its services and models.",
+        ),
         quota_scope="model",
         models=(
             CatalogModel("nvidia/nemotron-3-super-120b-a12b", 262_144, ("chat", "reasoning"), price=(0.0, 0.0)),
@@ -325,6 +375,23 @@ def is_paid(provider: str, model_id: str) -> bool:
     if m is not None and m.paid is not None:
         return m.paid
     return entry.paid
+
+
+def data_use_for(provider: str, model_id: Optional[str] = None) -> Optional[DataUse]:
+    """The model's data-use notice if it has one, else the provider's."""
+    entry = CATALOG.get(provider)
+    if entry is None:
+        return None
+    m = _find_model(provider, model_id) if model_id else None
+    if m is not None and m.data_use is not None:
+        return m.data_use
+    return entry.data_use
+
+
+def data_use_json(du: Optional[DataUse]) -> Optional[dict]:
+    if du is None:
+        return None
+    return {"policy": du.policy, "note": du.note, "opt_out_url": du.opt_out_url}
 
 
 def decision_models(provider: str) -> tuple[CatalogModel, ...]:
