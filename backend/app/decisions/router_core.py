@@ -1,8 +1,10 @@
 """Decision router: pick who answers a System One request and call them.
 
-Task 7 scope: pass-through only. The candidates are the routes of the
-principal model; routes to the same canonical model replace each other
-without any calibration map (spec 5.4).
+The candidates are the routes of the principal model (routes to the same
+canonical model replace each other without any calibration map, spec 5.4),
+followed, for real traffic, by the routes of each backup model of the chain.
+A backup answers only through an approved calibration map for every question
+(or unconverted under ``fallback="any"``), spec 5.5-5.6.
 """
 from __future__ import annotations
 
@@ -16,15 +18,20 @@ from typing import Optional
 import httpx
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.decisions import calibration
 from app.decisions.capabilities import supports
 from app.decisions.fingerprint import fingerprint
+from app.decisions.maps_repo import MapsRepository
 from app.decisions.questions_repo import QuestionsRepository
 from app.decisions.settings_repo import SettingsRepository
 from app.decisions.schema import (
-    NORMALIZABLE_TYPES, DecisionRequest, DecisionResponse, FreeAIControls, Usage, validate_answers,
+    NORMALIZABLE_TYPES, DecisionRequest, DecisionResponse, FreeAIControls, Usage,
+    is_normalizable, validate_answers,
 )
 from app.logging_config import get_logger
-from app.metrics import decision_requests_total
+from app.metrics import (
+    decision_conversions_total, decision_fallbacks_total, decision_requests_total,
+)
 from app.providers import build_decision_provider, catalog
 from app.providers.base import ErrorKind, ProviderError, estimate_tokens, quarantine_seconds_for
 from app.repositories import PricingRepository, RateRepository, UsageRepository
@@ -77,6 +84,19 @@ class Attempt:
     model: str
     error_kind: Optional[str]
     detail: str
+
+
+@dataclass
+class Candidate:
+    """One route to call. ``maps`` (qid -> (fingerprint, MapVersion)) is set for a
+    backup model whose answer can be converted; ``unapproved`` marks a backup
+    served raw because ``fallback="any"`` let it in without a full set of maps."""
+    provider: str
+    route_model: str
+    model: str
+    backup: bool = False
+    maps: Optional[dict] = None
+    unapproved: bool = False
 
 
 @dataclass
@@ -239,6 +259,56 @@ async def _enqueue_shadow(
             pass
 
 
+async def _build_candidates(
+    session: AsyncSession, user_id: int, req: DecisionRequest, controls: FreeAIControls,
+    principal: ChainEntry, keyed: dict, strategy: str,
+) -> list[Candidate]:
+    cands = [Candidate(p, m, principal.model) for p, m in candidate_routes(principal, keyed)]
+    if strategy != "decision" or controls.fallback == "none" or not is_normalizable(req):
+        return cands
+    try:
+        fps = {qid: fingerprint(q) for qid, q in req.questions.items()}
+    except Exception:  # noqa: BLE001 - not normalizable
+        return cands
+    chain = await effective_chain(session, user_id)
+    idx = next((i for i, e in enumerate(chain) if e.model == principal.model), -1)
+    repo = MapsRepository(session)
+    seen = {principal.model}
+    for entry in chain[idx + 1:]:
+        if entry.model in seen:
+            continue
+        seen.add(entry.model)
+        routes = candidate_routes(entry, keyed)
+        if not routes:
+            continue
+        maps: Optional[dict] = {}
+        for qid, fp in fps.items():
+            mv = await repo.active_map(user_id, fp, principal.model, entry.model)
+            if mv is None:
+                maps = None
+                break
+            maps[qid] = (fp, mv)
+        if maps is None and controls.fallback != "any":
+            continue
+        cands += [Candidate(p, m, entry.model, True, maps, maps is None) for p, m in routes]
+    return cands
+
+
+def _convert(req: DecisionRequest, answers: dict, maps: dict) -> dict:
+    """Whole-response conversion with one backup's maps; raises ProviderError(PARSING)."""
+    out: dict = {}
+    for qid, q in req.questions.items():
+        ans, entry = answers.get(qid), maps.get(qid)
+        if ans is None or entry is None:
+            raise ProviderError("decision", f"'{qid}': no se puede convertir", kind=ErrorKind.PARSING)
+        try:
+            out[qid] = calibration.convert_answer(q.type, ans, entry[1].knots, q.criteria)
+        except Exception as exc:  # noqa: BLE001
+            raise ProviderError("decision", f"'{qid}': conversión fallida ({exc})",
+                                kind=ErrorKind.PARSING) from exc
+    return out
+
+
 # ───────────── the loop ─────────────
 
 async def decide(
@@ -261,7 +331,7 @@ async def decide(
     if principal is None:
         principal = resolve_principal(req.model, await effective_chain(session, user_id))
     keyed = await _keyed_providers(session, user_id)
-    routes = candidate_routes(principal, keyed)
+    candidates = await _build_candidates(session, user_id, req, controls, principal, keyed, strategy)
 
     rate_repo = RateRepository(session)
     budget_repo = BudgetRepository(session)
@@ -276,7 +346,8 @@ async def decide(
         attempts.append(Attempt(provider, model, kind, detail))
         decision_requests_total.labels(provider=provider, model=principal.model, outcome=outcome).inc()
 
-    for position, (provider_name, route_model) in enumerate(routes):
+    for position, cand in enumerate(candidates):
+        provider_name, route_model = cand.provider, cand.route_model
         dto = keyed[provider_name]
         ok, reason = supports(provider_name, route_model, req)
         if not ok:
@@ -330,6 +401,10 @@ async def decide(
             try:
                 result = await provider.decide(req, route_model, client)
                 answers = validate_answers(req, result.answers)
+                raw_answers = None
+                if cand.maps is not None and controls.normalize:
+                    raw_answers = answers
+                    answers = _convert(req, answers, cand.maps)
                 settled = True  # success path below owns the reservation now
             except ProviderError as err:
                 latency_ms = int((time.time() - started) * 1000)
@@ -390,22 +465,32 @@ async def decide(
         if strategy == "decision":  # shadow/batch traffic is not real usage
             await _register_questions(session, user_id, req, controls)
 
+        converted = raw_answers is not None
+        freeai: dict = {
+            "provider": provider_name,
+            "reference_model": principal.model,
+            "normalized": converted,
+            "fallback_position": position,
+            "maps": ({qid: {"version": mv.version, "fingerprint": fp}
+                      for qid, (fp, mv) in cand.maps.items()} if converted else {}),
+            "raw_answers": raw_answers,
+        }
+        if cand.unapproved:
+            freeai["unapproved"] = True
+        if cand.backup:
+            decision_fallbacks_total.labels(
+                reference_model=principal.model, candidate_model=cand.model).inc()
+        if converted:
+            decision_conversions_total.inc(len(answers))
         response = DecisionResponse(
             model=_short_model(result.model or route_model),
             answers=answers,
             usage=Usage(input_tokens=in_tok, output_tokens=out_tok),
-            freeai={
-                "provider": provider_name,
-                "reference_model": principal.model,
-                "normalized": False,
-                "fallback_position": position,
-                "maps": {},
-                "raw_answers": None,
-            },
+            freeai=freeai,
         )
         outcome = DecisionOutcome(
             response=response, provider=provider_name, model=response.model,
-            normalized=False, fallback_position=position, attempts=attempts,
+            normalized=converted, fallback_position=position, attempts=attempts,
         )
         if strategy == "decision":
             await _enqueue_shadow(session, user_id, req, outcome)

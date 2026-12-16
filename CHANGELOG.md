@@ -13,6 +13,23 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.15.0] — 2026-12-16
+
+### Added
+- **Approved fallbacks with automatic normalization.** After the principal's
+  routes, decision requests try each backup model of the chain. With
+  `fallback="approved"` (default) a backup answers only if it has an approved
+  calibration map for every question of the request; its answer is converted
+  to the principal's scale (`freeai.normalized=true`, `freeai.maps`,
+  `freeai.raw_answers`, header `X-FreeAI-Normalized: true`). `fallback="any"`
+  also lets unapproved backups answer, unconverted and flagged
+  `freeai.unapproved=true`; `fallback="none"` and requests with assets or
+  non-normalizable questions use only the principal. `normalize=false` returns
+  the raw answer of an approved backup. A backup whose answer misses a question
+  or cannot be converted counts as a failed route. Shadow and batch calls never
+  use backups. Metrics `freeai_decision_fallbacks_total` and
+  `freeai_decision_conversions_total` are now fed.
+
 ## [0.14.0] — 2026-12-16
 
 ### Added

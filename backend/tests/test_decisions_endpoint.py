@@ -365,3 +365,176 @@ def test_resolve_principal_pure():
     with pytest.raises(UnknownModel):
         resolve_principal("zzz", chain)
 
+
+
+# ───────────── approved fallbacks and conversion (task 14) ─────────────
+
+REF, CAND = "jev-1.14", "d1.2"
+CURVE = {"_": [[0.0, 0.0], [0.55, 0.40], [1.0, 1.0]]}
+
+
+def _fp_of(body: dict, qid: str) -> str:
+    from app.decisions.fingerprint import fingerprint
+    from app.decisions.schema import Question
+    return fingerprint(Question.model_validate(body["questions"][qid]))
+
+
+async def _chain(session, uid, fallback=CAND):
+    from app.decisions.router_core import ChainEntry
+    from app.decisions.settings_repo import SettingsRepository
+    await SettingsRepository(session).put(
+        uid, chain=[ChainEntry(REF), ChainEntry(fallback)])
+    await session.commit()
+
+
+async def _approve(session, uid, body, qids=None, state="approved"):
+    from app.decisions.maps_repo import MapsRepository
+    repo = MapsRepository(session)
+    for qid in qids or body["questions"]:
+        fp = _fp_of(body, qid)
+        mv = await repo.create(uid, fp, REF, CAND, CURVE, {"n": 300}, 300)
+        await repo._set(uid, fp, REF, CAND, state, mv.version, None, "test")
+    await session.commit()
+
+
+def _principal_down(reg):
+    for name in ("typesafe", "openrouter"):  # both routes of the principal
+        reg.on(name, _err(ErrorKind.RATE_LIMITED, name, 429))
+
+
+def _cand_answers(req):
+    from .decision_fakes import default_answers
+    a = default_answers(req)
+    if "billing" in a:
+        a["billing"] = {"type": "noul", "noul": 0.55}
+    return a
+
+
+@pytest.mark.asyncio
+async def test_unapproved_candidate_never_answers(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    _principal_down(fake_decision_registry)
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 503
+    assert fake_decision_registry.calls_to("liquid") == []
+
+
+@pytest.mark.asyncio
+async def test_approved_for_2_of_3_questions_not_used(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body()
+    await _approve(seeded_session, uid, body, ["billing", "tone"])
+    _principal_down(fake_decision_registry)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 503
+    assert fake_decision_registry.calls_to("liquid") == []
+
+
+@pytest.mark.asyncio
+async def test_approved_candidate_converted(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body()
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+    fake_decision_registry.on("liquid", _cand_answers)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["freeai"]["provider"] == "liquid" and j["freeai"]["normalized"] is True
+    assert j["freeai"]["fallback_position"] == 2  # after typesafe and openrouter
+    assert j["answers"]["billing"]["noul"] == pytest.approx(0.40)
+    assert j["freeai"]["raw_answers"]["billing"]["noul"] == pytest.approx(0.55)
+    assert j["freeai"]["maps"]["billing"] == {"version": 1, "fingerprint": _fp_of(body, "billing")}
+    assert set(j["freeai"]["maps"]) == set(body["questions"])
+    assert r.headers["X-FreeAI-Normalized"] == "true"
+    assert "unapproved" not in j["freeai"]
+
+
+@pytest.mark.asyncio
+async def test_normalize_false_returns_raw_of_approved(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body(freeai={"normalize": False})
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+    fake_decision_registry.on("liquid", _cand_answers)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["freeai"]["provider"] == "liquid" and j["freeai"]["normalized"] is False
+    assert j["answers"]["billing"]["noul"] == pytest.approx(0.55)
+    assert r.headers["X-FreeAI-Normalized"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_fallback_none_skips_candidates(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body(freeai={"fallback": "none"})
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 503
+    assert fake_decision_registry.calls_to("liquid") == []
+
+
+@pytest.mark.asyncio
+async def test_fallback_any_marks_unapproved(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    _principal_down(fake_decision_registry)
+    fake_decision_registry.on("liquid", _cand_answers)
+    r = await client.post("/typesafe/v1/systemone", json=_body(freeai={"fallback": "any"}))
+    assert r.status_code == 200, r.text
+    j = r.json()
+    assert j["freeai"]["unapproved"] is True and j["freeai"]["normalized"] is False
+    assert j["answers"]["billing"]["noul"] == pytest.approx(0.55)
+    assert r.headers["X-FreeAI-Normalized"] == "false"
+
+
+@pytest.mark.asyncio
+async def test_assets_only_principal(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body(assets={"img": {"type": "image", "url": "https://x/y.png"}})
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 503
+    assert fake_decision_registry.calls_to("liquid") == []
+
+
+@pytest.mark.asyncio
+async def test_changed_question_text_not_converted(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body()
+    await _approve(seeded_session, uid, body)
+    body["questions"]["billing"]["instructions"] = "Is this about an invoice?"
+    _principal_down(fake_decision_registry)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 503
+    assert fake_decision_registry.calls_to("liquid") == []
+
+
+@pytest.mark.asyncio
+async def test_suspended_approval_not_used(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body()
+    await _approve(seeded_session, uid, body, state="suspended")
+    _principal_down(fake_decision_registry)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 503
+    assert fake_decision_registry.calls_to("liquid") == []
+
+
+@pytest.mark.asyncio
+async def test_candidate_missing_qid_fails_route(client, keys, fake_decision_registry, seeded_session, uid):
+    await _chain(seeded_session, uid)
+    body = _body()
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+
+    def partial(req):
+        a = _cand_answers(req)
+        a.pop("tone")
+        return a
+    fake_decision_registry.on("liquid", partial)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 503
+    assert [a["provider"] for a in r.json()["detail"]["attempts"]] == ["typesafe", "openrouter", "liquid"]
