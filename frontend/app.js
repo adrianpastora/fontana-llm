@@ -961,6 +961,30 @@ function paidLabel(info) {
   return `paid · $${Math.min(...prices)}/M`;
 }
 
+// Data-use notice (catalog data_use): what the provider does with what you send.
+const DATA_USE_HEAD = {
+  trains_by_default: "This provider trains on your data by default.",
+  logged: "The free tier logs what you send. Do not send personal or confidential data.",
+};
+const DATA_USE_TAG = { trains_by_default: "trains on your data", logged: "logged" };
+
+function dataUseTag(du) {
+  return (du && DATA_USE_TAG[du.policy]) || "";
+}
+
+// HTML for the wizard notice; "" when there is nothing to say.
+function dataUseNotice(du) {
+  if (!du || !DATA_USE_HEAD[du.policy]) return "";
+  const url = typeof du.opt_out_url === "string" && du.opt_out_url.startsWith("https://")
+    ? du.opt_out_url : "";
+  const link = du.policy === "trains_by_default" && url
+    ? ` <a href="${escapeHtml(url)}" target="_blank" rel="noopener">Turn it off ↗</a>` : "";
+  return `<div class="data-use-notice data-use-notice--${du.policy}" role="note">
+    <strong>${DATA_USE_HEAD[du.policy]}</strong>
+    ${du.note ? `<span class="data-use-notice__note">${escapeHtml(du.note)}</span>` : ""}${link}
+  </div>`;
+}
+
 function freeTierFor(name) {
   const guide = PROVIDER_GUIDES[name];
   return _catalogFreeTier[name] || (guide ? guide.freeTier : "");
@@ -983,6 +1007,10 @@ function openSetupWizard(providerName) {
     <a href="${guide.signupUrl}" target="_blank" rel="noopener" class="ghost-button ghost-button--small">SIGN&nbsp;UP ↗</a>
     <a href="${guide.docsUrl}" target="_blank" rel="noopener" class="ghost-button ghost-button--small">DOCS ↗</a>
   `;
+  const duBox = modal.querySelector(".wizard__data-use");
+  const duHtml = dataUseNotice((_catalogInfo[providerName] || {}).data_use);
+  duBox.innerHTML = duHtml;
+  duBox.hidden = !duHtml;
   _renderDecisionForm(modal.querySelector(".wizard__form"), providerName, guide);
   modal.hidden = false;
 }
@@ -1043,7 +1071,7 @@ function _renderDecisionForm(box, providerName, guide) {
 
 // Shared with decisions.js (a separate script, loaded after this one).
 window.FreeAI = {
-  adminApi, AuthError, escapeHtml, paidLabel, openSetupWizard, showLoginModal,
+  adminApi, AuthError, escapeHtml, paidLabel, dataUseNotice, dataUseTag, openSetupWizard, showLoginModal,
   catalogInfo: () => _catalogInfo,
   hasGuide: (name) => !!(PROVIDER_GUIDES[name] && PROVIDER_GUIDES[name].kind === "decision"),
 };
@@ -1148,6 +1176,7 @@ function _pwRenderProviderStep(body, name) {
         </span>
       </div>
       <div class="pw__free-tier">${escapeHtml(freeTierFor(name))}</div>
+      ${dataUseNotice((_catalogInfo[name] || {}).data_use)}
 
       ${isConfigured ? `
         <div class="pw__configured-msg">
@@ -1368,6 +1397,13 @@ function renderProvider(p) {
     const el = document.createElement("span");
     el.className = "tag tag--paid";
     el.textContent = p.paid_label;
+    tags.appendChild(el);
+  }
+  if (dataUseTag(p.data_use)) {
+    const el = document.createElement("span");
+    el.className = `tag tag--data-use tag--data-use-${p.data_use.policy}`;
+    el.textContent = dataUseTag(p.data_use);
+    el.title = p.data_use.note || "";
     tags.appendChild(el);
   }
   p.tags.forEach((t) => {
@@ -1657,6 +1693,7 @@ async function refreshProviders(fullRender = false) {
         latency_ema_ms: null,
         tags: c.tags || [],
         paid_label: paidLabel(c),
+        data_use: c.data_use || null,
         default_model: my.default_model ?? c.default_model,
       };
     });

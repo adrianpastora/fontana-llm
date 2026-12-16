@@ -3145,6 +3145,17 @@ body.dark .user-usage-row__bar { background: #100e0a; border-color: var(--char-3
 
 /* ── decision provider wizard + paid tag (v0.13.0) ── */
 .tag--paid { border-color: var(--amber); color: var(--amber); }
+/* data-use notice (v0.16.3) */
+.tag--data-use-logged { border-color: var(--amber); color: var(--amber); }
+.tag--data-use-trains_by_default { border-color: var(--rose); color: var(--rose); }
+.data-use-notice {
+  margin: 12px 0; padding: 10px 12px; font-size: 12px; line-height: 1.45;
+  border: 1px solid var(--amber); border-left-width: 3px;
+  display: flex; flex-direction: column; gap: 4px;
+}
+.data-use-notice--trains_by_default { border-color: var(--rose); }
+.data-use-notice__note { opacity: 0.8; }
+.data-use-notice a { align-self: flex-start; }
 .wizard__form { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
 .wizard__form input { width: 100%; box-sizing: border-box; }
 .wizard__help { font-size: 11px; opacity: 0.75; }

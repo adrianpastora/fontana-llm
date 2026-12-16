@@ -166,9 +166,16 @@
           h("div", { class: "provider-card__status" }, has ? "key set" : "no key")),
         h("div", { class: "provider-card__tags" },
           tag && h("span", { class: "tag tag--paid" }, tag),
+          dataUseTag(c.data_use),
           h("span", { class: "tag" }, "decision")),
         body);
     }));
+  }
+
+  // "trains on your data" / "logged" tag; the note goes in the tooltip.
+  function dataUseTag(du) {
+    const label = F().dataUseTag(du);
+    return label && h("span", { class: `tag tag--data-use tag--data-use-${du.policy}`, title: du.note || "" }, label);
   }
 
   function usageView(u) {
@@ -242,6 +249,7 @@
           }) }),
         `${r.provider} · ${r.model_id}`,
         r.paid && h("span", { class: "tag tag--paid" }, routeTag(r)),
+        dataUseTag(r.data_use),
         !r.keyed && h("span", { class: "dec-note" }, "(no key)"))))));
 
     mount("decChain",
