@@ -65,8 +65,9 @@ The `model` field picks the principal for that request:
 | empty, `freeai`, `freeai-decide` | The first model of the chain you configured in the panel (or the automatic default, see [The chain](#the-chain)). |
 | `jev-latest` | The first `jev-*` model in your chain, or `jev-1.14` if there is none. |
 | A canonical id (`jev-1.14`, `clef-flash`, `d1.2`...) | That model, through the **free** routes you have a key for. A model with no free route in the catalog (for example `jev-1.14`) may use any route you have a key for. The paid OpenRouter route of a model that also has a free one is never used from this form. |
-| An OpenRouter route id (`typesafe/jev-1.14`, `cloudflare/clef-flash`, `liquid/d1.2`, `inception/mercury-decide`) | That model, pinned to the (paid) OpenRouter route. This also applies to `cloudflare/clef-flash` and `liquid/d1.2`: they name the OpenRouter route, not the direct provider. |
-| `<provider>/<model>` (`cloudflare/clef`, `liquid/d1.3`) | That model, pinned to that direct provider. Use it when the id is not also an OpenRouter route id (otherwise the OpenRouter row above wins). |
+| An OpenRouter route id (`typesafe/jev-1.14`, `cloudflare/clef-flash`, `liquid/d1.2`, `inception/mercury-decide`) | The same as its canonical id (`jev-1.14`, `clef-flash`, `d1.2`, `mercury-decide`): free routes first, nothing pinned. `cloudflare/clef-flash` goes to the free Cloudflare route when you have its key. |
+| `openrouter/<route id>` (`openrouter/cloudflare/clef-flash`) | That model, pinned to the (paid) OpenRouter route. This is the explicit way to choose OpenRouter from `model`. |
+| `<provider>/<model>` (`cloudflare/clef`, `liquid/d1.3`) | That model, pinned to that direct provider. |
 
 Anything else is a `400 modelo desconocido: ...`.
 
@@ -182,8 +183,9 @@ free route at all in the catalog (you picked a paid-only model such as
 `jev-1.14`). The direct Cloudflare and Liquid routes are free, so the plain canonical id
 (`clef-flash`, `d1.2`) already reaches them. The paid route of those models is
 OpenRouter's. To use it, add `openrouter` to the entry's `providers` list, or
-send the OpenRouter route id (`cloudflare/clef-flash`, `liquid/d1.2`) as `model`
-(principal only). `providers: ["cloudflare"]` or `["liquid"]` only restricts the
+send `openrouter/<route id>` (`openrouter/cloudflare/clef-flash`) as `model`
+(principal only). The bare route id (`cloudflare/clef-flash`) is read as the
+canonical id and stays free-first. `providers: ["cloudflare"]` or `["liquid"]` only restricts the
 entry to the free direct route. Without `openrouter` named, a user whose only key
 is OpenRouter and who sends `model: "clef-flash"` gets a `503` with empty
 `attempts`.
@@ -354,7 +356,7 @@ Rules:
   caller names it explicitly.** They never enter a chain on their own: not the
   automatic default and not an entry without a `providers` list, unless the
   model has no free route in the catalog (for example `jev-1.14`). Naming a
-  paid route in a request's `model` (`typesafe/jev-1.14`) or in a chain entry's
+  paid route in a request's `model` (`openrouter/typesafe/jev-1.14`) or in a chain entry's
   `providers` is the explicit choice.
 - Real traffic you send to a paid model you chose is always served.
 - Cards and chain entries show a "de pago" tag with the price per million

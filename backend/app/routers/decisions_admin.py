@@ -50,7 +50,7 @@ async def test_provider(
 
     default = next((m for m in models if m.id == dto.default_model), models[0])
     # Pin the principal to this provider so the paid rule never blocks a
-    # paid-only one (and ``typesafe/jev-1.14`` is never read as OpenRouter's route).
+    # paid-only one.
     principal = router_core.ChainEntry(catalog.canonical_model(name, default.id), [name])
     req = DecisionRequest.model_validate({
         "model": principal.model,

@@ -164,7 +164,10 @@ def resolve_principal(model_field: Optional[str], chain: list[ChainEntry]) -> Ch
     # An exact route id (e.g. the OpenRouter route "typesafe/jev-1.14").
     for provider, route_id, canon in _all_decision_models():
         if route_id == m and route_id != canon:
-            return ChainEntry(canon, [provider])
+            # Naming a model by an aggregator's route id does not pin the
+            # aggregator: the entry stays free-first (spec 5.8). Pinning takes
+            # "openrouter/<route id>" or providers=["openrouter"].
+            return ChainEntry(canon)
     if m in known_canonicals():
         return ChainEntry(m)
     # "<provider>/<model>" with a direct decision provider.

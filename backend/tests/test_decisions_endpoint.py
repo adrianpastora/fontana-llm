@@ -207,11 +207,38 @@ async def test_unknown_model_400(client, keys, fake_decision_registry):
 
 
 @pytest.mark.asyncio
-async def test_route_id_pins_the_route(client, keys, fake_decision_registry):
-    r = await client.post("/typesafe/v1/systemone", json=_body(model="typesafe/jev-1.14"))
+async def test_openrouter_prefix_pins_the_route(client, keys, fake_decision_registry):
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="openrouter/typesafe/jev-1.14"))
     assert r.status_code == 200, r.text
     assert r.json()["freeai"]["provider"] == "openrouter"
     assert [c.provider for c in fake_decision_registry.calls] == ["openrouter"]
+
+
+@pytest.mark.asyncio
+async def test_route_id_with_canonical_goes_free_first(client, keys, fake_decision_registry):
+    """Spec 5.8: "cloudflare/clef-flash" is also OpenRouter's (paid) route id, but
+    the model has a free direct route, so it must not land on OpenRouter."""
+    for model, provider in (("cloudflare/clef-flash", "cloudflare"), ("liquid/d1.2", "liquid")):
+        fake_decision_registry.calls.clear()
+        r = await client.post("/typesafe/v1/systemone", json=_body(model=model))
+        assert r.status_code == 200, r.text
+        assert r.json()["freeai"]["provider"] == provider
+        assert [c.provider for c in fake_decision_registry.calls] == [provider]
+    # A paid-only model named by its route id may use any keyed route, direct first.
+    fake_decision_registry.calls.clear()
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="typesafe/jev-1.14"))
+    assert r.status_code == 200 and r.json()["freeai"]["provider"] == "typesafe"
+
+
+@pytest.mark.asyncio
+async def test_route_id_with_only_free_key_does_not_503(client, seeded_session, uid,
+                                                         fake_decision_registry):
+    await UserProviderRepository(seeded_session).upsert(
+        uid, "cloudflare", api_key="k", extra={"account_id": "0" * 32})
+    await seeded_session.commit()
+    r = await client.post("/typesafe/v1/systemone", json=_body(model="cloudflare/clef-flash"))
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["provider"] == "cloudflare"
 
 
 @pytest.mark.asyncio
@@ -319,8 +346,12 @@ async def test_paid_only_key_not_used_unprompted(client, seeded_session, uid, fa
     names = [m["name"] for m in (await client.get("/typesafe/v1/models")).json()["models"]]
     assert "clef-flash" not in names and "d1.2" not in names
     assert "jev-1.14" in names
-    # an explicit route id names the paid route: allowed
+    # an OpenRouter route id of a model with a free route still goes free-first
     r = await client.post("/typesafe/v1/systemone", json=_body(model="cloudflare/clef-flash"))
+    assert r.status_code == 503 and r.json()["detail"]["attempts"] == []
+    # "openrouter/<route id>" names the paid route: allowed
+    r = await client.post("/typesafe/v1/systemone",
+                          json=_body(model="openrouter/cloudflare/clef-flash"))
     assert r.status_code == 200 and r.json()["freeai"]["provider"] == "openrouter"
 
 
@@ -360,7 +391,13 @@ def test_resolve_principal_pure():
     assert resolve_principal("freeai-decide", chain) is chain[0]
     assert resolve_principal("jev-latest", chain) is chain[1]
     assert resolve_principal("jev-latest", chain[:1]) == ChainEntry("jev-1.14")
-    assert resolve_principal("typesafe/jev-1.14", chain) == ChainEntry("jev-1.14", ["openrouter"])
+    assert resolve_principal("typesafe/jev-1.14", chain) == ChainEntry("jev-1.14")
+    assert resolve_principal("cloudflare/clef-flash", chain) == ChainEntry("clef-flash")
+    assert resolve_principal("inception/mercury-decide", chain) == ChainEntry("mercury-decide")
+    assert resolve_principal("openrouter/typesafe/jev-1.14", chain) == ChainEntry("jev-1.14", ["openrouter"])
+    assert resolve_principal("openrouter/cloudflare/clef-flash", chain) == ChainEntry(
+        "clef-flash", ["openrouter"])
+    assert resolve_principal("cloudflare/clef", chain) == ChainEntry("clef", ["cloudflare"])
     assert resolve_principal("clef-flash", chain) == ChainEntry("clef-flash")
     with pytest.raises(UnknownModel):
         resolve_principal("zzz", chain)

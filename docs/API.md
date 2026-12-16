@@ -987,7 +987,7 @@ Request body (same as TypeSafe):
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| `model` | `string` | no | Picks the principal: empty / `freeai` / `freeai-decide` (your chain's first model), `jev-latest`, a canonical id (`jev-1.14`, `clef-flash`), a route id (`typesafe/jev-1.14`) or `<provider>/<model>`. |
+| `model` | `string` | no | Picks the principal: empty / `freeai` / `freeai-decide` (your chain's first model), `jev-latest`, a canonical id (`jev-1.14`, `clef-flash`), an OpenRouter route id (`cloudflare/clef-flash`: read as its canonical id, free routes first) or `<provider>/<model>` (pins that provider; `openrouter/<route id>` pins the paid OpenRouter route). |
 | `state` | `string \| object \| array` | yes | What the questions are about. Never stored outside the shadow job payload (deleted when the job closes). |
 | `questions` | `{id: {type, instructions, criteria}}` | yes | `noul`, `choice` and `score` can be normalized; other types pass through to the principal only. |
 | `assets` | `object \| array` | no | Makes the request non-normalizable. |
