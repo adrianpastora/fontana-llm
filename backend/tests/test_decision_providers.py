@@ -28,7 +28,7 @@ MODELS = {
     "openrouter": "typesafe/jev-1.14",
 }
 URLS = {
-    "cloudflare": "https://api.cloudflare.com/client/v4/accounts/acc123/ai/run/@cf/cloudflare/clef-flash",
+    "cloudflare": "https://api.cloudflare.com/client/v4/accounts/0123456789abcdef0123456789abcdef/ai/run/@cf/cloudflare/clef-flash",
     "typesafe": "https://api.typesafe.ai/v1/systemone",
     "openrouter": "https://openrouter.ai/api/v1/systemone",
     "perplexity": "https://api.perplexity.ai/v1/decisions",
@@ -66,7 +66,7 @@ def _client(status: int, body: dict, headers: dict | None = None):
 
 
 def _provider(name: str):
-    extra = {"account_id": "acc123"} if name == "cloudflare" else {}
+    extra = {"account_id": "0123456789abcdef0123456789abcdef"} if name == "cloudflare" else {}
     return build_decision_provider(name, "key-1", MODELS[name], extra)
 
 
@@ -110,6 +110,18 @@ async def test_cloudflare_missing_account_id_no_network():
         await p.decide(_request(), "clef-flash", client)
     assert ei.value.kind == ErrorKind.AUTH
     assert "falta account_id" in ei.value.message
+    post.assert_not_called()
+
+
+@pytest.mark.parametrize("bad", ["acc123", "../../evil", "0123456789ABCDEF0123456789ABCDEF",
+                                 "0123456789abcdef0123456789abcdef/x"])
+async def test_cloudflare_invalid_account_id_no_network(bad):
+    client, post = _client(200, _load("cloudflare_ok.json"))
+    p = build_decision_provider("cloudflare", "key-1", "clef-flash", {"account_id": bad})
+    with pytest.raises(ProviderError) as ei:
+        await p.decide(_request(), "clef-flash", client)
+    assert ei.value.kind == ErrorKind.AUTH
+    assert "account_id no válido" in ei.value.message
     post.assert_not_called()
 
 

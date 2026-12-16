@@ -155,7 +155,8 @@ Adapter notes (what each one sends): TypeSafe and OpenRouter
 (`/api/v1/systemone`) get the body as-is, minus `freeai`. Liquid renames
 `assets` to `images`. Perplexity posts to `/v1/decisions`. Cloudflare posts to
 `/client/v4/accounts/{account_id}/ai/run/@cf/cloudflare/{model}` and unwraps
-the `result` envelope. Liquid's and Perplexity's host and response shape and
+the `result` envelope (`account_id` must be 32 lowercase hex characters; anything else fails as an
+auth error before any request). Liquid's and Perplexity's host and response shape and
 Cloudflare's `result` envelope are marked as assumptions in the adapter source
 (the specification gave no path for them): run
 `scripts/check_decision_providers.py` with a real key before trusting them

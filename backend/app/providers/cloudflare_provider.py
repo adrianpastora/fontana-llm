@@ -1,8 +1,11 @@
 """Cloudflare Workers AI decision models (clef-flash, clef)."""
+import re
 from typing import Any, Optional
 
 from .base import BaseProvider, ErrorKind, ProviderError
 from .decision_base import DecisionMixin
+
+_ACCOUNT_ID = re.compile(r"[0-9a-f]{32}")
 
 
 class CloudflareDecisionProvider(DecisionMixin, BaseProvider):
@@ -13,6 +16,9 @@ class CloudflareDecisionProvider(DecisionMixin, BaseProvider):
         account = (self.extra or {}).get("account_id")
         if not account:
             raise ProviderError(self.name, "falta account_id", kind=ErrorKind.AUTH)
+        if not isinstance(account, str) or not _ACCOUNT_ID.fullmatch(account):  # it goes into the URL path
+            raise ProviderError(self.name, "account_id no válido (32 caracteres hex en minúscula)",
+                                kind=ErrorKind.AUTH)
         return self.URL.format(account_id=account, model=model)
 
     def _decision_body(self, req, model: str) -> dict:
