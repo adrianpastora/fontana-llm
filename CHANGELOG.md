@@ -13,6 +13,8 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.16.2] — 2026-12-16
+
 ### Added
 - **Spanish documentation.** Every doc except this changelog now has a
   side-by-side `.es.md` translation (README.es.md, docs/API.es.md, …), with an
