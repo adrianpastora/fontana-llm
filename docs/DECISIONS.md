@@ -64,9 +64,9 @@ The `model` field picks the principal for that request:
 |---|---|
 | empty, `freeai`, `freeai-decide` | The first model of the chain you configured in the panel (or the automatic default, see [The chain](#the-chain)). |
 | `jev-latest` | The first `jev-*` model in your chain, or `jev-1.14` if there is none. |
-| A canonical id (`jev-1.14`, `clef-flash`, `d1.2`...) | That model, through any route you have a key for. |
-| A route id (`typesafe/jev-1.14`) | That model, pinned to the OpenRouter route. |
-| `<provider>/<model>` (`cloudflare/clef-flash`) | That model, pinned to that direct provider. |
+| A canonical id (`jev-1.14`, `clef-flash`, `d1.2`...) | That model, through the **free** routes you have a key for. A model with no free route in the catalog (for example `jev-1.14`) may use any route you have a key for. A paid route of a model that also has a free one is never used from this form. |
+| An OpenRouter route id (`typesafe/jev-1.14`, `cloudflare/clef-flash`, `liquid/d1.2`, `inception/mercury-decide`) | That model, pinned to the (paid) OpenRouter route. This also applies to `cloudflare/clef-flash` and `liquid/d1.2`: they name the OpenRouter route, not the direct provider. |
+| `<provider>/<model>` (`cloudflare/clef`, `liquid/d1.3`) | That model, pinned to that direct provider, paid or not. Use it when the id is not also an OpenRouter route id. |
 
 Anything else is a `400 modelo desconocido: ...`.
 
@@ -179,7 +179,13 @@ keyed **free** route. A paid-only model is never chosen automatically.
 then paid, direct providers before OpenRouter inside each group. A paid route
 is used only when the entry names it in `providers`, or when the model has no
 free route at all in the catalog (you picked a paid-only model such as
-`jev-1.14`).
+`jev-1.14`). To use a paid route of a model that also has a free one, pin it
+explicitly: put the provider in the chain entry's `providers` list (this is
+the only way to reach the direct Cloudflare route of `clef-flash` or the
+direct Liquid route of `d1.2` on purpose) or send `<provider>/<model>` /
+an OpenRouter route id as `model` (principal only). Without that, a user whose
+only key is OpenRouter and who sends `model: "clef-flash"` gets a `503` with
+empty `attempts`.
 
 **How a request is served.**
 1. Controls and the body are validated (`400`/`422` before any provider is
