@@ -456,6 +456,14 @@
     ["paid_calibration_cap_usd", "Gasto mensual máximo en rutas de pago (USD)", 1, "0.01"],
   ];
 
+  // Integer-typed settings; everything else is a float regardless of the stored value
+  // (JSON 0.0 parses to the JS integer 0, so the value cannot tell us the type).
+  const INT_FIELDS = new Set(["shadow_target", "shadow_daily_cap", "approve_min_n"]);
+  function settingValue(key, raw, scale) {
+    const v = Number(raw) / scale;
+    return INT_FIELDS.has(key) ? Math.round(v) : Number(v.toFixed(6));
+  }
+
   function renderSettings() {
     const s = st.settings;
     const inputs = {};
@@ -470,8 +478,7 @@
     const save = async () => {
       const body = {};
       FIELDS.forEach(([key, , scale]) => {
-        const v = Number(inputs[key].value) / scale;
-        body[key] = Number.isInteger(s[key]) && scale === 1 ? Math.round(v) : Number(v.toFixed(6));
+        body[key] = settingValue(key, inputs[key].value, scale);
       });
       msg.className = "dw-result";
       msg.textContent = "Guardando…";
