@@ -259,18 +259,26 @@ async def _enqueue_shadow(
             pass
 
 
-async def _build_candidates(
+async def _candidates(
     session: AsyncSession, user_id: int, req: DecisionRequest, controls: FreeAIControls,
-    principal: ChainEntry, keyed: dict, strategy: str,
-) -> list[Candidate]:
-    cands = [Candidate(p, m, principal.model) for p, m in candidate_routes(principal, keyed)]
+    principal: ChainEntry, keyed: dict, strategy: str, chain: Optional[list[ChainEntry]],
+):
+    """Yield ``(position, Candidate)``: the principal's routes, then, only once those
+    are exhausted and one backup at a time, the routes of each backup of the chain.
+    The position counts every route yielded before (backups without usable maps are
+    never yielded)."""
+    position = 0
+    for p, m in candidate_routes(principal, keyed):
+        yield position, Candidate(p, m, principal.model)
+        position += 1
     if strategy != "decision" or controls.fallback == "none" or not is_normalizable(req):
-        return cands
+        return
     try:
         fps = {qid: fingerprint(q) for qid, q in req.questions.items()}
     except Exception:  # noqa: BLE001 - not normalizable
-        return cands
-    chain = await effective_chain(session, user_id)
+        return
+    if chain is None:
+        chain = await effective_chain(session, user_id)
     idx = next((i for i, e in enumerate(chain) if e.model == principal.model), -1)
     repo = MapsRepository(session)
     seen = {principal.model}
@@ -281,17 +289,15 @@ async def _build_candidates(
         routes = candidate_routes(entry, keyed)
         if not routes:
             continue
-        maps: Optional[dict] = {}
-        for qid, fp in fps.items():
-            mv = await repo.active_map(user_id, fp, principal.model, entry.model)
-            if mv is None:
-                maps = None
-                break
-            maps[qid] = (fp, mv)
-        if maps is None and controls.fallback != "any":
+        found = await repo.active_maps(user_id, list(fps.values()), principal.model, entry.model)
+        maps: Optional[dict] = None
+        if all(fp in found for fp in fps.values()):
+            maps = {qid: (fp, found[fp]) for qid, fp in fps.items()}
+        elif controls.fallback != "any":
             continue
-        cands += [Candidate(p, m, entry.model, True, maps, maps is None) for p, m in routes]
-    return cands
+        for p, m in routes:
+            yield position, Candidate(p, m, entry.model, True, maps, maps is None)
+            position += 1
 
 
 def _convert(req: DecisionRequest, answers: dict, maps: dict) -> dict:
@@ -328,10 +334,12 @@ async def decide(
     shadow functions, which keep room for real traffic, and raises
     ``ShadowQuotaUnavailable`` instead of moving on to the next route.
     """
+    chain: Optional[list[ChainEntry]] = None
     if principal is None:
-        principal = resolve_principal(req.model, await effective_chain(session, user_id))
+        chain = await effective_chain(session, user_id)
+        principal = resolve_principal(req.model, chain)
     keyed = await _keyed_providers(session, user_id)
-    candidates = await _build_candidates(session, user_id, req, controls, principal, keyed, strategy)
+    failed_conversion: set[str] = set()  # backups whose conversion already failed
 
     rate_repo = RateRepository(session)
     budget_repo = BudgetRepository(session)
@@ -346,8 +354,15 @@ async def decide(
         attempts.append(Attempt(provider, model, kind, detail))
         decision_requests_total.labels(provider=provider, model=principal.model, outcome=outcome).inc()
 
-    for position, cand in enumerate(candidates):
+    async for position, cand in _candidates(
+            session, user_id, req, controls, principal, keyed, strategy, chain):
         provider_name, route_model = cand.provider, cand.route_model
+        if cand.model in failed_conversion:
+            # Deterministic failure: another route of the same backup would only
+            # waste (possibly paid) calls.
+            skip(provider_name, route_model, "parsing",
+                 "conversión fallida en una ruta anterior de este modelo", "skipped_conversion")
+            continue
         dto = keyed[provider_name]
         ok, reason = supports(provider_name, route_model, req)
         if not ok:
@@ -404,7 +419,11 @@ async def decide(
                 raw_answers = None
                 if cand.maps is not None and controls.normalize:
                     raw_answers = answers
-                    answers = _convert(req, answers, cand.maps)
+                    try:
+                        answers = _convert(req, answers, cand.maps)
+                    except ProviderError:
+                        failed_conversion.add(cand.model)
+                        raise
                 settled = True  # success path below owns the reservation now
             except ProviderError as err:
                 latency_ms = int((time.time() - started) * 1000)

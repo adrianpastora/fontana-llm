@@ -538,3 +538,91 @@ async def test_candidate_missing_qid_fails_route(client, keys, fake_decision_reg
     r = await client.post("/typesafe/v1/systemone", json=body)
     assert r.status_code == 503
     assert [a["provider"] for a in r.json()["detail"]["attempts"]] == ["typesafe", "openrouter", "liquid"]
+
+
+# ───────────── lazy, batched map lookups (task 14 fix) ─────────────
+
+def _spy_active_maps(monkeypatch):
+    from app.decisions.maps_repo import MapsRepository
+    calls: list = []
+    orig = MapsRepository.active_maps
+
+    async def spy(self, user_id, fps, ref, cand):
+        calls.append((list(fps), ref, cand))
+        return await orig(self, user_id, fps, ref, cand)
+    monkeypatch.setattr(MapsRepository, "active_maps", spy)
+    return calls
+
+
+@pytest.mark.asyncio
+async def test_principal_answer_does_no_map_lookup(
+        client, keys, fake_decision_registry, seeded_session, uid, monkeypatch):
+    await _chain(seeded_session, uid)
+    await _approve(seeded_session, uid, _body())
+    calls = _spy_active_maps(monkeypatch)
+    r = await client.post("/typesafe/v1/systemone", json=_body())
+    assert r.status_code == 200 and r.json()["freeai"]["provider"] == "typesafe"
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_backup_lookup_is_one_batched_query(
+        client, keys, fake_decision_registry, seeded_session, uid, monkeypatch):
+    await _chain(seeded_session, uid)
+    body = _body()
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+    fake_decision_registry.on("liquid", _cand_answers)
+    calls = _spy_active_maps(monkeypatch)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 200 and r.json()["freeai"]["fallback_position"] == 2
+    assert len(calls) == 1
+    assert sorted(calls[0][0]) == sorted(_fp_of(body, q) for q in body["questions"])
+    assert calls[0][1:] == (REF, CAND)
+
+
+@pytest.mark.asyncio
+async def test_shadow_strategy_never_uses_backups(
+        keys, fake_decision_registry, seeded_session, uid, monkeypatch):
+    import httpx
+    from app.decisions.router_core import AllCandidatesFailed, ChainEntry, decide
+    from app.decisions.schema import DecisionRequest, FreeAIControls
+    await _chain(seeded_session, uid)
+    body = _body()
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+    calls = _spy_active_maps(monkeypatch)
+    async with httpx.AsyncClient() as http:
+        with pytest.raises(AllCandidatesFailed):
+            await decide(seeded_session, uid, DecisionRequest.model_validate(body),
+                         FreeAIControls(), client=http, strategy="decision_shadow",
+                         principal=ChainEntry(REF))
+    assert fake_decision_registry.calls_to("liquid") == [] and calls == []
+
+
+@pytest.mark.asyncio
+async def test_conversion_failure_skips_remaining_routes_of_backup(
+        client, keys, fake_decision_registry, seeded_session, uid, monkeypatch):
+    from app.decisions import router_core
+    from app.decisions.router_core import ChainEntry
+    from app.decisions.settings_repo import SettingsRepository
+    await SettingsRepository(seeded_session).put(
+        uid, chain=[ChainEntry(REF), ChainEntry(CAND, ["liquid", "openrouter"])])
+    await seeded_session.commit()
+    body = _body()
+    await _approve(seeded_session, uid, body)
+    _principal_down(fake_decision_registry)
+    fake_decision_registry.on("liquid", _cand_answers)
+
+    def boom(*a, **k):
+        raise ValueError("boom")
+    monkeypatch.setattr(router_core.calibration, "convert_answer", boom)
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 503
+    att = r.json()["detail"]["attempts"]
+    assert [a["provider"] for a in att] == ["typesafe", "openrouter", "liquid", "openrouter"]
+    assert att[2]["error_kind"] == "parsing" and "conversión" in att[2]["detail"]
+    assert att[3]["error_kind"] == "parsing"
+    assert len(fake_decision_registry.calls_to("liquid")) == 1
+    # the backup's openrouter route (liquid/d1.2) was never called
+    assert [c.model for c in fake_decision_registry.calls_to("openrouter")] == ["typesafe/jev-1.14"]

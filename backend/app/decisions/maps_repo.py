@@ -150,6 +150,21 @@ class MapsRepository:
         return await self.get(user_id, fp, ref, cand, a.map_version)
 
 
+    async def active_maps(self, user_id: int, fps: list[str], ref: str,
+                          cand: str) -> dict[str, MapVersion]:
+        """Approved map per fingerprint, in one query (missing fingerprints are absent)."""
+        rows = (await self.session.execute(text(
+            "SELECT m.fingerprint, m.version, m.knots, m.metrics, m.n_samples, m.created_at "
+            "FROM decision_approvals a JOIN decision_maps m "
+            "ON m.user_id = a.user_id AND m.fingerprint = a.fingerprint "
+            "AND m.reference_model = a.reference_model AND m.candidate_model = a.candidate_model "
+            "AND m.version = a.map_version "
+            "WHERE a.user_id = :u AND a.reference_model = :ref AND a.candidate_model = :cand "
+            "AND a.state = 'approved' AND a.fingerprint = ANY(:fps)"),
+            {"u": user_id, "ref": ref, "cand": cand, "fps": list(set(fps))})).mappings().all()
+        return {r["fingerprint"]: _row(r) for r in rows}
+
+
 def _pct(v: Optional[float]) -> str:
     return f"{round((v or 0.0) * 100)} %"
 
