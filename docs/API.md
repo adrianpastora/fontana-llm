@@ -971,6 +971,226 @@ editor's autocomplete.
   `usage_daily_rollup` (730-day retention) rather than `usage_events`. Same
   shape as `/api/analytics` but cheap for ≥30-day windows.
 
+## Decisions (`/typesafe/v1`)
+
+TypeSafe System One compatible gateway. Same wire format as `api.typesafe.ai`,
+so the official SDK works against FreeAI with only the base URL changed
+(`https://<freeai>/typesafe`). The concepts (chain, equivalence, controls) are
+explained in [DECISIONS.md](DECISIONS.md). Errors are always `{"detail": ...}`.
+
+### `POST /typesafe/v1/systemone`
+
+**Auth:** client key (`Authorization: Bearer <client-key>`) bound to a user, or
+a JWT. Without a user context it is a `400`.
+
+Request body (same as TypeSafe):
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| `model` | `string` | no | Picks the principal: empty / `freeai` / `freeai-decide` (your chain's first model), `jev-latest`, a canonical id (`jev-1.14`, `clef-flash`), a route id (`typesafe/jev-1.14`) or `<provider>/<model>`. |
+| `state` | `string \| object \| array` | yes | What the questions are about. Never stored outside the shadow job payload (deleted when the job closes). |
+| `questions` | `{id: {type, instructions, criteria}}` | yes | `noul`, `choice` and `score` can be normalized; other types pass through to the principal only. |
+| `assets` | `object \| array` | no | Makes the request non-normalizable. |
+| `freeai` | `object` | no | Controls, removed before anything is forwarded: `normalize` (default `true`), `fallback` (`approved` default, `none`, `any`), `profile`. |
+
+The same controls can be sent as JSON in the `X-FreeAI-Decision` header; the
+body wins field by field.
+
+Response `200`:
+
+```json
+{
+  "model": "clef-flash",
+  "answers": {"interest": {"type": "noul", "noul": 0.40}},
+  "usage": {"input_tokens": 850, "output_tokens": 0},
+  "freeai": {
+    "provider": "cloudflare",
+    "reference_model": "jev-1.14",
+    "normalized": true,
+    "fallback_position": 2,
+    "maps": {"interest": {"version": 7, "fingerprint": "q_3f9a..."}},
+    "raw_answers": {"interest": {"type": "noul", "noul": 0.55}}
+  }
+}
+```
+
+Response headers: `X-FreeAI-Provider`, `X-FreeAI-Model`,
+`X-FreeAI-Normalized` (`true` / `false`). `freeai.unapproved: true` appears
+when `fallback: "any"` let a backup without an approved map answer.
+
+Errors:
+
+- `400` — body is not JSON, invalid `X-FreeAI-Decision` header or `freeai`
+  block, unknown `model`, or a provider `CLIENT_ERROR` (the request itself is
+  bad, the chain stops).
+- `422` — body fails validation; `detail` is a list of
+  `{loc, msg, type}` like FastAPI's.
+- `503` — nobody could answer: `detail` is
+  `{"message": "...", "attempts": [{provider, model, error_kind, detail}, ...]}`.
+  `attempts` is empty when the chain has no model at all.
+- `401` / `429` — client key auth and client rate limit, as for `/v1/*`.
+
+### `GET /typesafe/v1/models`
+
+**Auth:** same as above.
+
+```json
+{
+  "models": [
+    {"name": "jev-1.14", "description": "Modelo de decisión jev-1.14.", "release_date": "2026-09-15"},
+    {"name": "freeai", "description": "Modelo principal configurado en FreeAI.", "release_date": "2026-09-15"},
+    {"name": "freeai-decide", "description": "Alias de freeai.", "release_date": "2026-09-15"}
+  ]
+}
+```
+
+Lists the canonical models for which the user has a usable keyed route (see
+[DECISIONS.md § The chain](DECISIONS.md#the-chain)), plus the two aliases.
+
+## Admin — decisions (`/api/decisions/*`)
+
+**Auth:** panel login (JWT). Everything is scoped to the logged-in user. These
+are the endpoints behind the **Decisiones** tab. Error messages are in Spanish.
+`{fp}` is a question fingerprint (`q_<sha256>`), `{candidate}` a canonical
+backup model id. Pair endpoints are measured against the user's current
+principal and return `404` if there is no principal.
+
+### `POST /api/decisions/providers/{name}/test`
+
+One minimal real `noul` call with the provider's default model and the user's
+own key. `404` if the provider has no decision models or no key. A provider
+failure is **not** an HTTP error:
+
+```json
+{"ok": true, "model": "clef-flash", "latency_ms": 640, "message": "clave válida, modelo clef-flash responde"}
+{"ok": false, "error_kind": "auth", "message": "..."}
+```
+
+### `GET /api/decisions/settings`
+
+The user's settings, the effective chain and the data the cards need:
+
+```json
+{
+  "shadow_rate": 0.1, "shadow_target": 500, "shadow_maintenance_rate": 0.01,
+  "shadow_max_share": 0.5, "shadow_daily_cap": 1000,
+  "approve_min_n": 200, "approve_min_rank_corr": 0.8,
+  "approve_min_agreement": 0.85, "max_agreement_drop": 0.03,
+  "paid_calibration_cap_usd": 0.0,
+  "chain": [{"model": "clef-flash", "providers": null}],
+  "chain_is_default": true,
+  "updated_at": null,
+  "routes": [{"model": "clef-flash", "keyed": true,
+              "routes": [{"provider": "cloudflare", "model_id": "clef-flash",
+                          "keyed": true, "paid": false, "price": 0.0}]}],
+  "usage": {"cloudflare": {"requests": 12, "shadow": 3, "rpd": null,
+                           "units": 4210, "shadow_units": 980, "budget": 10000}}
+}
+```
+
+`usage` covers the keyed decision providers (rolling 24 h of requests, and the
+UTC-day budget units).
+
+### `PUT /api/decisions/settings`
+
+Partial update. All fields optional:
+`chain` (`[{model, providers}]`), `confirm_principal_change` (bool) and every
+scalar above (`shadow_rate`, `shadow_target`, `shadow_maintenance_rate`,
+`shadow_max_share`, `shadow_daily_cap`, `approve_min_n`,
+`approve_min_rank_corr`, `approve_min_agreement`, `max_agreement_drop`,
+`paid_calibration_cap_usd`). Returns the same body as `GET`.
+
+- `400` — `shadow_rate` or `shadow_max_share` outside 0..1, unknown or
+  repeated chain model, or a model with no keyed route.
+- `409` — the new chain changes the principal and `confirm_principal_change`
+  is not true: `{"message": "...", "approvals_lost": N}`. An empty chain
+  resets to the automatic default.
+- `422` — unknown field.
+
+### `GET /api/decisions/questions`
+
+Up to 500 questions, newest first. Each has `fingerprint`, `short`,
+`last_id`, `profile`, `request_count`, `type`, `superseded_by` and, per backup
+of the chain, `candidates[]`:
+
+```json
+{"model": "clef-flash", "status": "calibrando", "n": 162, "version": 3,
+ "approved_version": null, "metrics": {"n": 162, "n_holdout": 31, "agreement": 0.9, "mae": 0.04, "rank_corr": 0.86}}
+```
+
+`status` is one of `sin_datos`, `calibrando`, `listo`, `aprobado`,
+`suspendido`, `revocado`.
+
+### `GET /api/decisions/questions/{fp}`
+
+Same as one list item plus `instructions`, `criteria` and `cut_points`.
+`404` if unknown.
+
+### `PUT /api/decisions/questions/{fp}/cut-points`
+
+Body `{"cut_points": [0.4]}`: one or more values strictly between 0 and 1
+(sorted and de-duplicated). They count towards `agreement` for `noul`
+questions. `400` otherwise.
+
+### `GET /api/decisions/pairs/{fp}/{candidate}`
+
+Detail of one (question, backup) pair: `reference_model`, `versions[]`
+(`version`, `n_samples`, `metrics`, `created_at`), `approval` (`state`,
+`map_version`, `reason`, `updated_by`, `updated_at`, or `null`), `knots` of the
+latest version, `gate_reasons` (why the latest version cannot be approved;
+empty if it can) and up to 300 random non-holdout `points` (`{key, x, y}`, x =
+backup, y = principal) for the chart.
+
+### `POST /api/decisions/pairs/{fp}/{candidate}/approve`
+
+Body `{"version": 4}` (optional, default the latest). Returns the approval.
+`409` `{"message": ..., "reasons": [...]}` if the requirements are not met.
+
+### `POST /api/decisions/pairs/{fp}/{candidate}/suspend`
+
+Body `{"reason": "..."}`. The backup stops being used for that question.
+Returns the approval.
+
+### `POST /api/decisions/pairs/{fp}/{candidate}/revoke`
+
+Body `{"reason": "..."}`. Returns the approval.
+
+### `POST /api/decisions/pairs/{fp}/{candidate}/seed-from/{old_fp}`
+
+Copies the old fingerprint's latest map as version 1 of the new pair, with
+`n_samples = 0` so it can never pass the requirements; no approval is
+written. Returns `{"version": 1}`. `404` if the old pair has no map, `409` if
+the new pair already has versions.
+
+### `POST /api/decisions/calibration/batches`
+
+**Body:** raw JSONL (UTF-8), one `{"state": ..., "questions": {...}}` per line.
+At most 1,000 lines; no empty lines; only `noul`, `choice` and `score`; no
+`assets`. One bad line rejects everything: `400` with
+`"línea N: ..."`. Returns `{"id": 7, "total": 120}` and enqueues one
+`batch_item` job per line.
+
+### `GET /api/decisions/calibration/batches/{batch_id}`
+
+```json
+{"total": 120, "done": 80, "failed": 1, "queued": 39}
+```
+
+`404` if the batch is not the user's.
+
+### `GET /api/decisions/jobs`
+
+Query `status` (optional: `queued`, `running`, `done`, `dead`). Last 200 jobs
+of the user: `id`, `kind` (`shadow`, `batch_item`, `refit`), `status`,
+`attempts`, `last_error`, `created_at`.
+
+### `POST /api/decisions/jobs/{job_id}/retry`
+
+Moves a `dead` **`refit`** job back to the queue. Shadow and batch jobs cannot
+be retried (their payload was deleted): resubmit the batch. `404` unknown,
+`409` if the kind is not `refit` or it cannot be retried now (not dead, or a
+live job with the same dedupe key exists). Returns `{"ok": true}`.
+
 ## Public
 
 ### `GET /api/health`
@@ -1003,6 +1223,7 @@ If you're integrating a different UI, the endpoint set you need is:
 - **Clients tab:** `GET/POST/DELETE /api/clients`
 - **Analytics tab:** `GET /api/analytics?window_seconds=X&bucket_count=Y`
 - **Playground:** `POST /v1/chat/completions` with or without `stream`
+- **Decisiones tab:** `GET/PUT /api/decisions/settings`, `GET /api/decisions/questions`, the pair endpoints, calibration batches and jobs (see [Admin — decisions](#admin--decisions-apidecisions))
 
 FastAPI's interactive docs at `/docs` are the authoritative spec — this
 document covers the surfaces a third-party client is most likely to hit.

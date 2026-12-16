@@ -230,6 +230,7 @@ This README is a pointer. The actual documentation lives in
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layering, request flow, error taxonomy, design decisions |
 | [docs/API.md](docs/API.md) | Full endpoint reference with examples and auth details |
 | [docs/EMBEDDINGS.md](docs/EMBEDDINGS.md) | `/v1/embeddings` — provider table, same-model rule, fallback loop, RAG guidance |
+| [docs/DECISIONS.md](docs/DECISIONS.md) | `/typesafe` decision models — providers, chain, equivalence, calibration, worker |
 | [docs/DATABASE.md](docs/DATABASE.md) | Schema, migrations, the atomic reservation function, useful queries |
 | [docs/OPERATIONS.md](docs/OPERATIONS.md) | Deploy, observability, backup/restore, reverse-proxy, troubleshooting |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Contributing, tests, adding providers/strategies, frontend conventions |

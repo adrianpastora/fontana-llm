@@ -89,8 +89,33 @@
 | [backend/app/repositories/](../backend/app/repositories/) | Typed data-access layer. Returns DTOs. |
 | [backend/app/providers/](../backend/app/providers/) | One adapter per upstream provider; shared base + OpenAI-compatible mixin. |
 | [backend/alembic/versions/](../backend/alembic/versions/) | Schema migrations + the plpgsql reservation function. |
+| [backend/app/decisions/](../backend/app/decisions/) | Decision models (TypeSafe System One): chain and route selection (`router_core.py`), fingerprints, isotonic calibration, approved maps, shadow sampling, the Postgres job queue and the worker. See [DECISIONS.md](DECISIONS.md). |
+| [backend/app/routers/decisions.py](../backend/app/routers/decisions.py), [decisions_admin.py](../backend/app/routers/decisions_admin.py) | `/typesafe/v1/*` wire endpoints and the `/api/decisions/*` panel API. |
 | [frontend/](../frontend/) | Vanilla HTML/CSS/JS control room — no build step. |
 | [deploy/](../deploy/) | Prometheus + Grafana provisioning for the `observability` compose profile. |
+
+### Decision models
+
+Decision requests (`/typesafe/v1/systemone`) do not go through the chat
+orchestrator. They use a **separate provider registry**
+(`DECISION_REGISTRY` / `build_decision_provider` in `backend/app/providers/`):
+decision providers (Cloudflare, Liquid, Perplexity, TypeSafe, OpenRouter
+decision routes) implement `decision_base`, not `BaseProvider`, and their
+quota rows are stored with `kind = 'decision'` so they never share counters
+with chat routes (the `freeai_try_reserve` SQL function takes a `p_kind`).
+`backend/app/decisions/router_core.py` builds the candidate routes for the
+principal and then for each backup of the user's chain; paid routes are
+candidates only when named in the chain entry's `providers` or when the model
+has no free route in the catalog.
+
+Calibration is asynchronous. A shadow sample (an extra call to a backup, off
+the request path), a calibration-batch line or a refit becomes a row in the
+Postgres table `decision_jobs`; workers claim jobs with
+`FOR UPDATE SKIP LOCKED` and a 60 s lease, retry with exponential backoff up
+to 5 attempts and then mark them `dead`. The worker runs inline in the API
+process by default (`FREEAI_DECISION_WORKER=inline`) or as the standalone
+`python -m app.decisions.worker` (`off` on the API). No external broker is
+needed. Details: [DECISIONS.md](DECISIONS.md#the-worker).
 
 ## 3. Data flow: one completion
 

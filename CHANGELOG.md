@@ -26,6 +26,12 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
   returns `gate_reasons`; question candidates return `approved_version`.
 - `scripts/seed_decision_demo.py` (local demos only).
 
+### Documentation
+- New [docs/DECISIONS.md](docs/DECISIONS.md) guide (TypeSafe SDK setup,
+  providers and free keys, chain, equivalence, controls, response block, paid
+  cap, shadow sampling, batches, worker) plus decision-model sections in
+  API, ARCHITECTURE, DATABASE and OPERATIONS.
+
 ## [0.15.0] — 2026-12-16
 
 ### Added

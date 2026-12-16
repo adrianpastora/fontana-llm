@@ -4,7 +4,7 @@
 > [backend/alembic/versions/](../backend/alembic/versions/). `FREEAI_AUTO_MIGRATE=true`
 > (the default) runs `alembic upgrade head` on startup.
 
-## 1. Tables (13)
+## 1. Tables (13 core + decision tables)
 
 ```
 ┌──────────────┐         ┌──────────────────┐         ┌──────────────┐
@@ -311,7 +311,33 @@ you never need to put it in `alembic.ini`.
        sync_catalog() at startup (see docs/providers/CATALOG.md).
 0022 — response_store: /v1/responses history (previous_response_id) and
        items (item_reference), per user, 24 h TTL, purged hourly.
+0023 — decision providers: rate_events.kind and rate_events.shadow;
+       provider_stats.kind (part of the primary key); usage_events.budget_units;
+       user_providers.extra_encrypted (e.g. Cloudflare account_id);
+       table provider_budget_usage (Neurons per UTC day); SQL functions
+       freeai_try_reserve (now with p_kind), freeai_try_reserve_shadow and
+       freeai_try_reserve_budget.
+0024 — decision_settings, decision_questions, decision_samples,
+       decision_batches, decision_jobs (index ix_decision_jobs_status_run and
+       the unique partial index uq_decision_jobs_dedupe).
+0025 — decision_maps (unique per pair + version) and decision_approvals
+       (state CHECK approved / suspended / revoked).
 ```
+
+### Decision tables (0023-0025)
+
+All are per user and described functionally in [DECISIONS.md](DECISIONS.md).
+
+| Table | Purpose |
+|---|---|
+| `decision_settings` | One row per user: chain (JSON), shadow rates and caps, approval gates, `max_agreement_drop`, `paid_calibration_cap_usd`. |
+| `decision_questions` | One row per question fingerprint: canonical instructions and criteria, cut points, request count, `superseded_by`. |
+| `decision_samples` | Paired answers (principal vs backup) used to fit maps. The last 5,000 per pair are kept; 20 % are holdout. |
+| `decision_maps` | Fitted isotonic maps (knots and metrics), versioned per (user, fingerprint, reference, candidate). |
+| `decision_approvals` | Current approval of a pair: `approved`, `suspended` or `revoked`, with the version, reason and who set it (`system` when it auto-suspends). |
+| `decision_batches` | Calibration batches uploaded as JSONL. |
+| `decision_jobs` | The work queue: `kind` (`shadow`, `batch_item`, `refit`), `status` (`queued`, `running`, `done`, `dead`), attempts, lease, `run_after`, dedupe key, and a payload that is cleared when the job closes. Closed jobs older than 7 days are purged hourly. |
+| `provider_budget_usage` | Per user, provider and UTC day: budget units consumed (Cloudflare Neurons), split into real and shadow. |
 
 ### Running migrations
 
