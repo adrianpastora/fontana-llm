@@ -75,7 +75,9 @@ async def _process(sessionmaker, job: jobs.Job, client: httpx.AsyncClient, worke
             if handler is None:
                 raise ValueError(f"tipo de trabajo desconocido: {job.kind}")
             result = await handler(session, job, client=client, worker_id=worker_id)
-            if not (result or {}).get("deferred"):  # a deferral already requeued the job
+            r = result or {}
+            # A deferral already requeued the job; a dead result already closed it.
+            if not (r.get("deferred") or r.get("dead")):
                 await jobs.finish(session, job.id, result, worker_id=worker_id)
             await session.commit()
     except asyncio.CancelledError:

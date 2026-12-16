@@ -364,11 +364,20 @@ Rules:
 - **Shadow sampling and batches only spend on a paid route if you set a
   monthly cap.** `paid_calibration_cap_usd` defaults to `0`, which means never.
   The spend is the sum of `cost_usd` of `usage_events` with
-  `strategy = 'decision_shadow'` in the current UTC calendar month. When the
-  month's spend reaches the cap, jobs that need a paid route are deferred to
-  the first day of the next month with the reason "tope de pago", and the
-  panel shows them. The check happens before each candidate, so one call can
-  overshoot the cap by its own cost.
+  `strategy = 'decision_shadow'` in the current UTC calendar month. The check
+  is on the route a candidate would actually use (free routes first), before
+  each candidate, so one call can overshoot the cap by its own cost.
+  - With the cap at `0`, a backup that could only run on a paid route is not
+    even put into a shadow job.
+  - When the month's spend reaches the cap, that backup is skipped in the job
+    (`skipped: {"<model>": "paid_cap"}`) and the other backups still run.
+  - A paid route with no price on file (the OpenRouter decision routes, unless
+    you add one in the price table) is never used for calibration: its cost
+    would be recorded as unknown and the cap could not see it. The backup is
+    skipped with `"paid_unpriced"`.
+  - A batch item whose **principal** can only run on a paid route is deferred
+    to the first day of the next month ("tope de pago") while the cap is
+    reached, and closed as `dead` when the cap is `0` or the route has no price.
 - Only calibration traffic is subject to the cap. Real traffic is not.
 
 ## Shadow sampling and batches
@@ -394,7 +403,9 @@ real traffic. By default shadow uses at most `shadow_max_share` (50 %) of what
 is left of the daily requests (RPD) or of the daily budget (Neurons), never
 more than `shadow_daily_cap` (1,000) per provider and day, and never reserves
 when the provider is in quarantine. With no quota, the job is **deferred** 15
-minutes, not lost, and the attempt is not spent.
+minutes, not lost, and the attempt is not spent. A job is never deferred past
+35 days after it was created: it goes `dead` instead ("aplazado demasiado
+tiempo"), and its payload is deleted.
 
 Shadow and batch calls are recorded in `usage_events` with
 `strategy = 'decision_shadow'`; real traffic with `strategy = 'decision'`.
@@ -405,7 +416,8 @@ on-demand calibration (`POST /api/decisions/calibration/batches`): one
 empty lines, only `noul`, `choice` and `score` questions, no `assets`. A bad
 line rejects the whole batch (`400` naming the line). Each line becomes a
 `batch_item` job: it calls the principal under the shadow reservation rules,
-then samples **all** backups of the chain like a shadow job (with
+registers the batch's questions (so they appear in the panel and can be
+refitted), then samples **all** backups of the chain like a shadow job (with
 `source = 'batch'`). The panel polls the progress (`queued`, `done`, `failed`)
 every two seconds.
 
@@ -474,5 +486,5 @@ are in English.
 | `503` with empty `attempts` right at the start | Nothing in the chain, and the default has no keyed free model: add a key or choose a model in the chain. |
 | A backup never answers | Check the question's status in the panel: it needs an approved map for **every** question of the request, on the same principal. |
 | Approval turned `suspendido` | A new version no longer met the requirements or `agreement` fell 3 points or more. The reason is on the pair. |
-| Shadow samples do not grow | The principal must be the one answering; check jobs for "sin cuota de sombra" or "tope de pago" deferrals, and that a worker is running. |
+| Shadow samples do not grow | The principal must be the one answering; check jobs for "sin cuota de sombra" or "tope de pago" deferrals, a result with `skipped` `paid_cap` / `paid_unpriced`, and that a worker is running. |
 | Jobs stuck in `dead` | See [OPERATIONS.md](OPERATIONS.md#dead-jobs). |

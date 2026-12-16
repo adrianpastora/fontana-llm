@@ -427,14 +427,12 @@ async def decide(
                     except ProviderError:
                         failed_conversion.add(cand.model)
                         raise
-                settled = True  # success path below owns the reservation now
             except ProviderError as err:
                 latency_ms = int((time.time() - started) * 1000)
                 await rate_repo.commit(
                     reservation, latency_ms, ok=False, error=err.message,
                     error_kind=err.kind.value, quarantine_seconds=_quarantine(err),
                 )
-                settled = True
                 if reserved_units:
                     await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units, shadow=shadow)
                 await usage_repo.record(UsageEvent(
@@ -444,16 +442,39 @@ async def decide(
                     budget_units=reserved_units or None,
                 ))
                 await session.commit()
+                settled = True
                 attempts.append(Attempt(provider_name, route_model, err.kind.value, err.message[:200]))
                 decision_requests_total.labels(
                     provider=provider_name, model=principal.model, outcome=err.kind.value).inc()
                 if err.kind == ErrorKind.CLIENT_ERROR:
                     raise
                 continue
+            latency_ms = int((time.time() - started) * 1000)
+            in_tok, out_tok = result.usage_input_tokens, result.usage_output_tokens
+            real_units = _units(in_tok, spec.units_per_million_input) if reserved_units and spec else 0
+            await rate_repo.commit(
+                reservation, latency_ms, ok=True, prompt_tokens=in_tok, completion_tokens=out_tok,
+            )
+            if reserved_units and real_units != reserved_units:
+                await budget_repo.adjust(
+                    user_id, provider_name, budget_day, real_units - reserved_units, shadow=shadow)
+            cost: Optional[float] = 0.0
+            if catalog.is_paid(provider_name, route_model):
+                cost = await pricing_repo.compute_cost_usd(provider_name, route_model, in_tok, out_tok)
+            await usage_repo.record(UsageEvent(
+                provider=provider_name, model=route_model, strategy=strategy, outcome="success",
+                latency_ms=latency_ms, prompt_tokens=in_tok, completion_tokens=out_tok,
+                client_hash=client_hash, user_id=user_id, fallback_position=position,
+                cost_usd=cost, budget_units=real_units or None,
+            ))
+            await session.commit()
+            settled = True
         finally:
             if not settled:
-                # Cancelled or unexpected exception: release what was reserved.
+                # Cancelled or unexpected exception (also one raised while recording
+                # the outcome): drop the unsaved writes, then release what was reserved.
                 try:
+                    await session.rollback()
                     await rate_repo.rollback(reservation)
                     if reserved_units:
                         await budget_repo.adjust(user_id, provider_name, budget_day, -reserved_units, shadow=shadow)
@@ -462,25 +483,6 @@ async def decide(
                     log.warning("decision reservation rollback failed",
                                 provider=provider_name, exc_info=True)
 
-        latency_ms = int((time.time() - started) * 1000)
-        in_tok, out_tok = result.usage_input_tokens, result.usage_output_tokens
-        real_units = _units(in_tok, spec.units_per_million_input) if reserved_units and spec else 0
-        await rate_repo.commit(
-            reservation, latency_ms, ok=True, prompt_tokens=in_tok, completion_tokens=out_tok,
-        )
-        if reserved_units and real_units != reserved_units:
-            await budget_repo.adjust(
-                user_id, provider_name, budget_day, real_units - reserved_units, shadow=shadow)
-        cost: Optional[float] = 0.0
-        if catalog.is_paid(provider_name, route_model):
-            cost = await pricing_repo.compute_cost_usd(provider_name, route_model, in_tok, out_tok)
-        await usage_repo.record(UsageEvent(
-            provider=provider_name, model=route_model, strategy=strategy, outcome="success",
-            latency_ms=latency_ms, prompt_tokens=in_tok, completion_tokens=out_tok,
-            client_hash=client_hash, user_id=user_id, fallback_position=position,
-            cost_usd=cost, budget_units=real_units or None,
-        ))
-        await session.commit()
         decision_requests_total.labels(
             provider=provider_name, model=principal.model, outcome="success").inc()
 

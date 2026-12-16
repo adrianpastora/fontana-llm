@@ -18,6 +18,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 MAX_ATTEMPTS = 5
 LEASE_SECONDS = 60
+# A deferral never pushes a job past this age (counted from ``created_at``): the job
+# goes dead instead, so a job that can never run does not keep its payload forever.
+# Long enough for one "next month" deferral of the paid cap.
+MAX_DEFER_AGE = dt.timedelta(days=35)
 
 _JSON = JSONB(none_as_null=True)
 
@@ -141,14 +145,36 @@ async def fail(session: AsyncSession, job: Job, error: str, *,
     """), {**params, "s": backoff_seconds(job.attempts)})
 
 
+async def kill(session: AsyncSession, job_id: int, reason: str, *,
+               worker_id: Optional[str] = None) -> None:
+    """Close a running job as dead now (it can never run); clears the payload."""
+    row = (await session.execute(text(f"""
+        UPDATE decision_jobs SET status='dead', payload=NULL, last_error=:e,
+            finished_at=now(), locked_until=NULL
+        WHERE id=:i AND {_guard(worker_id)}
+        RETURNING batch_id
+    """), {"i": job_id, "e": reason, "w": worker_id})).first()
+    if row is not None:
+        await _bump_batch(session, row.batch_id, "failed")
+
+
 async def defer(session: AsyncSession, job_id: int, until: dt.datetime, reason: str, *,
-                worker_id: Optional[str] = None) -> None:
-    """Back to the queue without spending an attempt (e.g. no quota right now)."""
-    await session.execute(text(f"""
+                worker_id: Optional[str] = None) -> bool:
+    """Back to the queue without spending an attempt (e.g. no quota right now).
+
+    Returns False when ``until`` is past ``created_at + MAX_DEFER_AGE``: the job is
+    closed dead instead (see ``kill``)."""
+    res = await session.execute(text(f"""
         UPDATE decision_jobs SET status='queued', attempts = GREATEST(attempts - 1, 0),
             run_after=:u, last_error=:r, locked_until=NULL, worker_id=NULL
         WHERE id=:i AND {_guard(worker_id)}
-    """), {"i": job_id, "u": until, "r": reason, "w": worker_id})
+          AND created_at + make_interval(secs => :age) >= :u
+    """), {"i": job_id, "u": until, "r": reason, "w": worker_id,
+           "age": MAX_DEFER_AGE.total_seconds()})
+    if res.rowcount > 0:
+        return True
+    await kill(session, job_id, f"{reason} (aplazado demasiado tiempo)", worker_id=worker_id)
+    return False
 
 
 async def extend_lease(session: AsyncSession, job_id: int, worker_id: str) -> bool:
