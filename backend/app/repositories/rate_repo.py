@@ -398,6 +398,14 @@ class RateRepository:
             )
         )
 
+    async def reset_health_all_kinds(self, user_id: int, provider: str) -> None:
+        """``reset_health`` for every kind the provider serves (``chat``,
+        ``decision``...): a new key must clear a decision quarantine too."""
+        from ..providers import catalog  # local import: providers import repositories
+        entry = catalog.get(provider)
+        for kind in (entry.kinds if entry else ("chat",)):
+            await self.reset_health(user_id, provider, kind=kind)
+
     async def purge_old_events(self, older_than_seconds: float = 86400 * 2) -> int:
         cutoff = time.time() - older_than_seconds
         result = await self.session.execute(

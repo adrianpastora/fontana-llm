@@ -93,7 +93,7 @@ async def update_provider(
     except KeyError as e:
         raise HTTPException(404, str(e)) from e
     if fields:
-        await rate_repo.reset_health(user.id, name)
+        await rate_repo.reset_health_all_kinds(user.id, name)
 
     # Model validation — soft: we accept unknown models but tell the user.
     model_warning: Optional[str] = None
@@ -122,7 +122,7 @@ async def reset_provider_health(
     user: CurrentUser = Depends(require_admin_user),
 ) -> dict:
     rate_repo = RateRepository(session)
-    await rate_repo.reset_health(user.id, name)
+    await rate_repo.reset_health_all_kinds(user.id, name)
     return {"ok": True}
 
 

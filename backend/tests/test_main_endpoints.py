@@ -343,3 +343,24 @@ async def test_metrics_endpoint(client: AsyncClient):
     resp = await client.get("/metrics")
     assert resp.status_code == 200
     assert b"freeai_http_requests_total" in resp.content
+
+
+@pytest.mark.asyncio
+async def test_admin_reset_clears_every_kind(client: AsyncClient, auth_headers, seeded_session, sessionmaker):
+    import time
+    from sqlalchemy import select
+    from app.db.models import ProviderStatsRow
+    from app.repositories.user_repo import UserRepository
+    uid = (await UserRepository(seeded_session).find_by_username("testadmin")).id
+    for kind in ("chat", "decision"):
+        seeded_session.add(ProviderStatsRow(
+            user_id=uid, provider_name="openrouter", kind=kind, healthy=False,
+            consecutive_failures=3, quarantined_until=time.time() + 86400))
+    await seeded_session.commit()
+    resp = await client.post("/api/providers/openrouter/reset", headers=auth_headers)
+    assert resp.status_code == 200
+    async with sessionmaker() as s:
+        rows = (await s.execute(select(ProviderStatsRow).where(
+            ProviderStatsRow.user_id == uid, ProviderStatsRow.provider_name == "openrouter"))).scalars().all()
+    assert {r.kind: (r.healthy, r.quarantined_until) for r in rows} == {
+        "chat": (True, 0.0), "decision": (True, 0.0)}

@@ -141,7 +141,7 @@ async def update_my_provider(
     if "api_key" in fields or "default_model" in fields or "extra" in fields:
         # A new key or model is the usual fix for an auth / quota / retired-model
         # quarantine — don't make the user wait it out.
-        await RateRepository(session).reset_health(user.id, name)
+        await RateRepository(session).reset_health_all_kinds(user.id, name)
     return repo.mask_dto(dto)
 
 

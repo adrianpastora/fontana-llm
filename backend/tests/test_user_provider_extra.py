@@ -80,3 +80,41 @@ async def test_base_decide_not_implemented():
     assert p.supports_decisions is False
     with pytest.raises(NotImplementedError):
         await p.decide(None, "m", None)
+
+
+async def _quarantine(session, uid, name, kind):
+    import time
+    from app.db.models import ProviderStatsRow
+    session.add(ProviderStatsRow(
+        user_id=uid, provider_name=name, kind=kind, healthy=False, consecutive_failures=3,
+        last_error="clave rechazada", last_error_kind="auth", quarantined_until=time.time() + 86400))
+    await session.commit()
+
+
+async def _stats(sessionmaker, uid, name):
+    from app.db.models import ProviderStatsRow
+    async with sessionmaker() as s:
+        rows = (await s.execute(select(ProviderStatsRow).where(
+            ProviderStatsRow.user_id == uid, ProviderStatsRow.provider_name == name))).scalars().all()
+        return {r.kind: (r.healthy, r.quarantined_until) for r in rows}
+
+
+@pytest.mark.asyncio
+async def test_new_key_clears_decision_quarantine(client, seeded_session, sessionmaker, regular_user):
+    """A decision AUTH quarantine must not outlive the fixed key."""
+    await _quarantine(seeded_session, regular_user.id, "cloudflare", "decision")
+    r = await client.patch("/api/me/providers/cloudflare", json={"api_key": "new"})
+    assert r.status_code == 200, r.text
+    assert await _stats(sessionmaker, regular_user.id, "cloudflare") == {"decision": (True, 0.0)}
+
+
+@pytest.mark.asyncio
+async def test_reset_health_all_kinds(seeded_session, sessionmaker, regular_user):
+    from app.repositories.rate_repo import RateRepository
+    uid = regular_user.id
+    await _quarantine(seeded_session, uid, "openrouter", "chat")
+    await _quarantine(seeded_session, uid, "openrouter", "decision")
+    await RateRepository(seeded_session).reset_health_all_kinds(uid, "openrouter")
+    await seeded_session.commit()
+    assert await _stats(sessionmaker, uid, "openrouter") == {
+        "chat": (True, 0.0), "decision": (True, 0.0)}
