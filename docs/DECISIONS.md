@@ -412,7 +412,7 @@ Shadow and batch calls are recorded in `usage_events` with
 
 **Batches.** In **Decisiones > Sombra y lotes** you can upload a JSONL file for
 on-demand calibration (`POST /api/decisions/calibration/batches`): one
-`{"state": ..., "questions": {...}}` per line, at most 1,000 lines, UTF-8, no
+`{"state": ..., "questions": {...}}` per line, at most 1,000 lines and 5 MB, UTF-8, no
 empty lines, only `noul`, `choice` and `score` questions, no `assets`. A bad
 line rejects the whole batch (`400` naming the line). Each line becomes a
 `batch_item` job: it calls the principal under the shadow reservation rules,

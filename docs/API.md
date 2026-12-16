@@ -1167,7 +1167,7 @@ the new pair already has versions.
 ### `POST /api/decisions/calibration/batches`
 
 **Body:** raw JSONL (UTF-8), one `{"state": ..., "questions": {...}}` per line.
-At most 1,000 lines; no empty lines; only `noul`, `choice` and `score`; no
+At most 1,000 lines and 5 MB (`413` over that, before parsing); no empty lines; only `noul`, `choice` and `score`; no
 `assets`. One bad line rejects everything: `400` with
 `"línea N: ..."`. Returns `{"id": 7, "total": 120}` and enqueues one
 `batch_item` job per line.

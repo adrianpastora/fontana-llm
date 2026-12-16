@@ -381,6 +381,22 @@ async def test_batch_upload_limits(client, seeded_session, regular_user):
 
 
 @pytest.mark.asyncio
+async def test_batch_upload_byte_cap(client, seeded_session, regular_user):
+    # One line far over the cap: 413 before any parsing, nothing stored.
+    huge = json.dumps({"state": "x" * (5 * 1024 * 1024), "questions": {
+        "q": {"type": "noul", "instructions": "¿ok?"}}})
+    r = await client.post("/api/decisions/calibration/batches", content=huge)
+    assert r.status_code == 413
+    n = (await seeded_session.execute(text("SELECT count(*) FROM decision_batches"))).scalar_one()
+    assert n == 0
+    # Just under the cap still goes through the line rules.
+    r = await client.post("/api/decisions/calibration/batches",
+                          content=json.dumps({"state": "x" * 1000, "questions": {
+                              "q": {"type": "noul", "instructions": "¿ok?"}}}))
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.asyncio
 async def test_batch_progress(client, seeded_session, regular_user):
     r = await client.post("/api/decisions/calibration/batches",
                           content="\n".join(_line(i) for i in range(3)))

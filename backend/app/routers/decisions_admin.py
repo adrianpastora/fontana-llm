@@ -88,6 +88,7 @@ async def test_provider(
 _SCALAR_FIELDS = [f.name for f in dc_fields(DecisionSettings) if f.name not in ("chain", "updated_at")]
 _UNIT_FIELDS = ("shadow_rate", "shadow_max_share")
 MAX_BATCH_LINES = 1000
+MAX_BATCH_BYTES = 5 * 1024 * 1024
 MAX_POINTS = 300
 BATCHABLE_TYPES = ("noul", "choice", "score")
 
@@ -531,13 +532,29 @@ def _parse_batch(body: bytes) -> list[dict]:
     return payloads
 
 
+async def _read_capped(request: Request, limit: int) -> bytes:
+    """The request body, or ``413`` as soon as it exceeds ``limit`` bytes."""
+    too_big = HTTPException(status_code=413, detail=f"el lote supera {limit // (1024 * 1024)} MB")
+    try:
+        if int(request.headers.get("content-length") or 0) > limit:
+            raise too_big
+    except ValueError:
+        pass
+    buf = bytearray()
+    async for chunk in request.stream():
+        buf.extend(chunk)
+        if len(buf) > limit:
+            raise too_big
+    return bytes(buf)
+
+
 @router.post("/calibration/batches")
 async def create_batch(
     request: Request,
     session: AsyncSession = Depends(get_session),
     user: CurrentUser = Depends(get_current_user),
 ) -> dict:
-    payloads = _parse_batch(await request.body())
+    payloads = _parse_batch(await _read_capped(request, MAX_BATCH_BYTES))
     batch_id = (await session.execute(text(
         "INSERT INTO decision_batches (user_id, total) VALUES (:u, :t) RETURNING id"),
         {"u": user.id, "t": len(payloads)})).scalar_one()
