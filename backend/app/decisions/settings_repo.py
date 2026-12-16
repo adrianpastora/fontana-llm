@@ -40,9 +40,25 @@ class DecisionSettings:
 _SCALARS = [f.name for f in fields(DecisionSettings) if f.name not in ("chain", "updated_at")]
 
 
+class MalformedChain(ValueError):
+    """The stored chain JSON is not a list of {model, providers} objects (answered 422)."""
+
+
 def _chain_from_json(raw: Any) -> list["ChainEntry"]:
     from app.decisions.router_core import ChainEntry
-    return [ChainEntry(e["model"], e.get("providers")) for e in (raw or [])]
+    if raw is None:
+        return []
+    if not isinstance(raw, list):
+        raise MalformedChain("cadena de decisión mal formada en los ajustes: no es una lista")
+    out = []
+    for i, e in enumerate(raw):
+        providers = e.get("providers") if isinstance(e, dict) else None
+        if (not isinstance(e, dict) or not isinstance(e.get("model"), str)
+                or not (providers is None or (isinstance(providers, list)
+                                              and all(isinstance(p, str) for p in providers)))):
+            raise MalformedChain(f"cadena de decisión mal formada en los ajustes: entrada {i}")
+        out.append(ChainEntry(e["model"], providers))
+    return out
 
 
 def _chain_to_json(chain: list) -> list[dict]:

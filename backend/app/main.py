@@ -18,6 +18,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .crypto import MasterKeyNotReadyError
+from .decisions.settings_repo import MalformedChain
 from .lifecycle import lifespan
 from .logging_config import configure_logging, get_logger
 from .metrics import http_request_duration_seconds, http_requests_total
@@ -57,6 +58,11 @@ app = FastAPI(
 @app.exception_handler(MasterKeyNotReadyError)
 async def _master_key_not_ready_handler(_request: Request, exc: MasterKeyNotReadyError) -> JSONResponse:
     return JSONResponse(status_code=503, content={"detail": str(exc)})
+
+
+@app.exception_handler(MalformedChain)
+async def _malformed_chain_handler(_request: Request, exc: MalformedChain) -> JSONResponse:
+    return JSONResponse(status_code=422, content={"detail": str(exc)})
 
 
 settings = get_settings()

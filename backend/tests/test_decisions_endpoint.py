@@ -663,3 +663,17 @@ async def test_conversion_failure_skips_remaining_routes_of_backup(
     assert len(fake_decision_registry.calls_to("liquid")) == 1
     # the backup's openrouter route (liquid/d1.2) was never called
     assert [c.model for c in fake_decision_registry.calls_to("openrouter")] == ["typesafe/jev-1.14"]
+
+
+@pytest.mark.asyncio
+async def test_malformed_stored_chain_is_422(client, keys, seeded_session, uid,
+                                             fake_decision_registry):
+    await seeded_session.execute(text(
+        "INSERT INTO decision_settings (user_id, chain) VALUES (:u, CAST(:c AS jsonb))"),
+        {"u": uid, "c": '[{"model": 5}]'})
+    await seeded_session.commit()
+    body = _body()
+    body.pop("model")
+    r = await client.post("/typesafe/v1/systemone", json=body)
+    assert r.status_code == 422, r.text
+    assert "mal formada" in r.json()["detail"]

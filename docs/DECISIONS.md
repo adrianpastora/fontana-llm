@@ -487,4 +487,5 @@ are in English.
 | A backup never answers | Check the question's status in the panel: it needs an approved map for **every** question of the request, on the same principal. |
 | Approval turned `suspendido` | A new version no longer met the requirements or `agreement` fell 3 points or more. The reason is on the pair. |
 | Shadow samples do not grow | The principal must be the one answering; check jobs for "sin cuota de sombra" or "tope de pago" deferrals, a result with `skipped` `paid_cap` / `paid_unpriced`, and that a worker is running. |
+| `422 cadena de decisión mal formada en los ajustes` | The stored chain was edited by hand and is not a list of `{model, providers}`. Save a valid chain in the panel (`PUT /api/decisions/settings`). |
 | Jobs stuck in `dead` | See [OPERATIONS.md](OPERATIONS.md#dead-jobs). |

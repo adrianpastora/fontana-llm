@@ -20,7 +20,7 @@ from ..decisions import fingerprint as fpmod
 from ..decisions import jobs, router_core
 from ..decisions.maps_repo import GateNotMet, MapsRepository
 from ..decisions.questions_repo import QuestionsRepository
-from ..decisions.settings_repo import DecisionSettings, SettingsRepository
+from ..decisions.settings_repo import DecisionSettings, MalformedChain, SettingsRepository
 from ..decisions.schema import DecisionRequest, FreeAIControls
 from ..providers import ProviderError, catalog
 from ..repositories.budget_repo import BudgetRepository
@@ -225,7 +225,10 @@ async def put_settings(
                     detail=f"el modelo {e.model} no tiene ninguna ruta con clave configurada")
             chain.append(entry)
 
-        old = await _principal(session, user.id)
+        try:
+            old = await _principal(session, user.id)
+        except MalformedChain:  # a broken stored chain can be overwritten
+            old = None
         new = chain[0].model if chain else None
         if chain == [] and old is not None:
             default = await router_core.default_chain(session, user.id)

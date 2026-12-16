@@ -1109,6 +1109,10 @@ scalar above (`shadow_rate`, `shadow_target`, `shadow_maintenance_rate`,
   resets to the automatic default.
 - `422` — unknown field.
 
+If the stored chain is malformed (edited by hand in the database), `GET`
+`/settings` and the gateway answer `422 cadena de decisión mal formada en los
+ajustes`; a `PUT` with a valid `chain` overwrites it.
+
 ### `GET /api/decisions/questions`
 
 Up to 500 questions, newest first. Each has `fingerprint`, `short`,

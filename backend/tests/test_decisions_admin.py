@@ -497,3 +497,23 @@ async def test_other_users_data_invisible(client, seeded_session, regular_user):
     assert (await client.get("/api/decisions/jobs")).json() == []
     assert (await client.post(f"/api/decisions/jobs/{job}/retry")).status_code == 404
     assert (await client.get("/api/decisions/settings")).json()["chain"] == []
+
+
+@pytest.mark.asyncio
+async def test_malformed_stored_chain_is_422_and_overwritable(client, seeded_session, regular_user):
+    from sqlalchemy import text as sqltext
+    from app.decisions.settings_repo import SettingsRepository as SR
+    uid = regular_user.id
+    await _key(seeded_session, uid, "typesafe")
+    await SR(seeded_session).put(uid, shadow_rate=0.1)
+    await seeded_session.execute(sqltext(
+        "UPDATE decision_settings SET chain = CAST(:c AS jsonb) WHERE user_id = :u"),
+        {"c": '[{"x": 1}]', "u": uid})
+    await seeded_session.commit()
+    r = await client.get("/api/decisions/settings")
+    assert r.status_code == 422, r.text
+    assert "mal formada" in r.json()["detail"]
+    # writing a valid chain repairs it
+    r = await client.put("/api/decisions/settings", json={"chain": [{"model": "jev-1.14"}]})
+    assert r.status_code == 200, r.text
+    assert [e["model"] for e in r.json()["chain"]] == ["jev-1.14"]
