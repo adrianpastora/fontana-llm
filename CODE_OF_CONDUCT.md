@@ -1,3 +1,5 @@
+English | [Español](CODE_OF_CONDUCT.es.md)
+
 # Code of Conduct
 
 FreeAI is a small open-source project. We want issues, pull requests, and

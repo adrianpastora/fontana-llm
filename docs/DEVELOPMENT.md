@@ -1,3 +1,5 @@
+English | [Español](DEVELOPMENT.es.md)
+
 # Development guide
 
 > How to run tests, add a provider, add a strategy, work on the frontend,

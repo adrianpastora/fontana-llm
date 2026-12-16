@@ -1,3 +1,5 @@
+English | [Español](DECISIONS.es.md)
+
 # Decision models
 
 > TypeSafe System One compatible decision endpoint behind the same quota,

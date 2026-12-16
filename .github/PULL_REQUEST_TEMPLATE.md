@@ -1,3 +1,5 @@
+English | [Español](PULL_REQUEST_TEMPLATE.es.md)
+
 <!--
 Thanks for the PR. Keep the description tight — the reviewer should be able
 to understand what changed and why without reading every hunk.

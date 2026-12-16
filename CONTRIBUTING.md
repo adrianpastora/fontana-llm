@@ -1,3 +1,5 @@
+English | [Español](CONTRIBUTING.es.md)
+
 # Contributing to FreeAI
 
 Thanks for taking a look. FreeAI is small and opinionated — contributions

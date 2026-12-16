@@ -1,3 +1,5 @@
+English | [Español](ARCHITECTURE.es.md)
+
 # Architecture
 
 > If you change the layering, the orchestrator flow, or the DB schema,

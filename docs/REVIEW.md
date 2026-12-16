@@ -1,3 +1,5 @@
+English | [Español](REVIEW.es.md)
+
 # Review — current state, known limitations, and backlog
 
 This document is the place we keep honest notes about what's good, what
@@ -125,7 +127,7 @@ first to coordinate on approach.
 ## 5. Where to look when something is off
 
 - **Rate counters seem wrong.** Start with [OPERATIONS.md
-  § 5](OPERATIONS.md#5-troubleshooting) — most reports trace to
+  § 6](OPERATIONS.md#6-troubleshooting) — most reports trace to
   cancelled requests not rolling back their reservation, which is now
   handled, but edge cases surface.
 - **A provider keeps getting quarantined.** `provider_stats` table has

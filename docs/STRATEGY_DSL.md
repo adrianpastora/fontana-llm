@@ -1,3 +1,5 @@
+English | [Español](STRATEGY_DSL.es.md)
+
 # Strategy DSL
 
 A reference for the declarative language used to define custom routing

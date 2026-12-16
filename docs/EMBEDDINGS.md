@@ -1,3 +1,5 @@
+English | [Español](EMBEDDINGS.es.md)
+
 # Embeddings
 
 > OpenAI-compatible text embeddings behind the same fallback, rate-limiting,

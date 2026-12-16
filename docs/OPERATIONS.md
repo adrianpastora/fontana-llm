@@ -1,3 +1,5 @@
+English | [Español](OPERATIONS.es.md)
+
 # Operations
 
 > How to run, observe, back up and recover FreeAI in production.

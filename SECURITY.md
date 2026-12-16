@@ -1,3 +1,5 @@
+English | [Español](SECURITY.es.md)
+
 # Security Policy
 
 ## Reporting a vulnerability

@@ -1,3 +1,5 @@
+English | [Español](README.es.md)
+
 ![FreeAI — orchestrating free intelligence across providers](docs/assets/banner.webp)
 
 # FreeAI

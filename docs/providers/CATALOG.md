@@ -1,3 +1,5 @@
+English | [Español](CATALOG.es.md)
+
 # Provider catalog: keeping free tiers up to date
 
 Free LLM APIs churn. Models get retired every few months, and free plans

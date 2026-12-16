@@ -1,3 +1,5 @@
+English | [Español](DATABASE.es.md)
+
 # Database schema
 
 > Postgres 14+. The schema is managed by Alembic in

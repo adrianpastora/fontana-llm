@@ -13,6 +13,15 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+### Added
+- **Spanish documentation.** Every doc except this changelog now has a
+  side-by-side `.es.md` translation (README.es.md, docs/API.es.md, …), with an
+  `English | Español` switcher at the top of both versions.
+
+### Fixed
+- Broken doc anchors: docs/API.md linked a non-existent REVIEW.md section and
+  docs/REVIEW.md pointed at OPERATIONS.md § 5 instead of § 6 (Troubleshooting).
+
 ## [0.16.1] — 2026-12-16
 
 ### Fixed

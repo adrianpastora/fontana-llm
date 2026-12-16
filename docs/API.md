@@ -1,3 +1,5 @@
+English | [Español](API.es.md)
+
 # API reference
 
 > Interactive docs are always available at `http://localhost:8000/docs`
@@ -845,7 +847,7 @@ All aggregates are computed from the `usage_events` table at query time
 include both streaming and non-streaming requests. Note that **streaming
 requests don't report token counts** — the providers don't send usage in SSE
 chunks, so `total_tokens` underestimates real usage roughly in proportion to
-your streaming share. See [REVIEW.md § 4](REVIEW.md#4-streaming-telemetry-gaps).
+your streaming share. See [REVIEW.md § 2](REVIEW.md#2-known-limitations).
 
 ## Admin — clients
 
