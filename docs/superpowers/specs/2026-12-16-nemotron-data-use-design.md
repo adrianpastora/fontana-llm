@@ -8,8 +8,9 @@ Fecha: 2026-12-16 · Estado: borrador para aprobar · Tamaño: cambio pequeño
    modelo abierto de 8B que hace lo mismo que Jev: recibe las opciones y
    devuelve la probabilidad de cada una. OpenRouter lo sirve gratis como
    `nvidia/nemotron-3.5-decision-8b:free` (solo lo sirve NVIDIA). Sería la
-   primera ruta de decisión gratuita de OpenRouter en el catálogo; hoy todas
-   son de pago.
+   primera ruta de decisión gratuita de OpenRouter en el catálogo; hoy las
+   que tenemos son de pago (OpenRouter ofrece otras gratis que no están en el
+   catálogo).
 2. **Aviso de uso de datos.** Algunos proveedores entrenan con tus datos por
    defecto (por ejemplo, Mistral gratis) y otros registran el uso en la capa
    gratis (Nemotron gratis: NVIDIA pide no enviar datos personales ni
@@ -108,3 +109,42 @@ En la documentación oficial, antes de escribir los datos:
   Candidatos: Mistral gratis y Gemini gratis.
 - Si Nemotron no respondiera por `/systemone`, se para y se consulta al
   usuario: haría falta un adaptador distinto.
+
+## Datos comprobados (2026-12-16)
+
+**Nemotron 3.5 Decision 8B (`:free`).**
+
+- Lo sirve solo NVIDIA (endpoint `nvidia/nvfp4`, precio 0). La versión de pago la sirve DeepInfra.
+- Contexto de 131 072. Entrada solo texto, así que `images=False`.
+- Tipos de pregunta: noul, choice y score, sin box. No hay número máximo de preguntas publicado, así que `max_questions=None`. Con esto vale `DecisionSpec()` por defecto.
+- Fuentes:
+  - [modelos de decisión de OpenRouter](https://openrouter.ai/api/v1/models?output_modalities=decisions)
+  - [endpoints del modelo](https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-decision-8b:free/endpoints)
+  - [página del modelo](https://openrouter.ai/nvidia/nemotron-3.5-decision-8b:free)
+  - [blog de NVIDIA](https://developer.nvidia.com/blog/nvidia-nemotron-3-5-decision-brings-fast-accurate-decisions-to-ai-agents/)
+
+**`/systemone`.**
+
+- El esquema de [System One](https://openrouter.ai/docs/api/api-reference/systemone/submit-a-system-one-request.md) acepta cualquier `model` de texto.
+- Ya llamamos por ahí a rutas que no son de TypeSafe (cloudflare/clef-flash y liquid/d1.2).
+- Todos los modelos de decisión anuncian `/api/v1/decisions` por igual.
+- No se ha probado en vivo porque no hay clave de OpenRouter. Lo comprueba `scripts/check_decision_providers.py` cuando la haya.
+
+**Aviso de NVIDIA en la capa gratis**, en la página del modelo:
+
+> For the free endpoint, please do not upload any confidential information
+> or personal data […]. Your use is logged for security purposes and to
+> improve NVIDIA products and services.
+
+Política: `logged`, sin forma de desactivarlo. OpenRouter lo etiqueta «Privacy: Trains». Seguimos el texto de NVIDIA porque es el oficial. El mismo aviso aparece en `nvidia/nemotron-3-super-120b-a12b:free`, la ruta de chat que ya está en el catálogo, así que esa ruta se marca igual a nivel de modelo. La cadena de chat no cambia.
+
+**Proveedores.**
+
+| Proveedor | Marca | Fuente oficial |
+|---|---|---|
+| gemini | `logged`: la capa gratis se usa para mejorar productos, la revisan personas y no hay opt-out | [Gemini API terms](https://ai.google.dev/gemini-api/terms) («Do not submit sensitive, confidential, or personal information to the Unpaid Services») |
+| mistral | `trains_by_default`, se puede desactivar | [Mistral help: training](https://help.mistral.ai/en/articles/347617-do-you-use-my-user-data-to-train-your-artificial-intelligence-models), [opt-out](https://help.mistral.ai/en/articles/455207-can-i-opt-out-of-my-input-or-output-data-being-used-for-training) |
+| cohere | `trains_by_default` en claves de prueba, sin opt-out para ese plan | [Cohere privacy](https://cohere.com/privacy) («We may use this input and output data to conduct research and development») |
+| nvidia | `logged`: los términos de prueba de la API permiten usar el contenido para mejorar servicios y modelos | [NVIDIA API Trial Terms](https://assets.ngc.nvidia.com/products/api-catalog/legal/NVIDIA%20API%20Trial%20Terms%20of%20Service.pdf) |
+| groq, cloudflare, perplexity, typesafe, openrouter | sin marca: no entrenan con los datos de la API | [Groq](https://console.groq.com/docs/your-data), [Cloudflare](https://developers.cloudflare.com/workers-ai/platform/data-usage/), [Perplexity](https://docs.perplexity.ai/guides/privacy-security), [TypeSafe](https://www.typesafe.ai/privacy), [OpenRouter](https://openrouter.ai/privacy) |
+| liquid | sin marca: la documentación se contradice (los endpoints estándar pueden guardar datos para mejorar, los de pago son ZDR) | [Liquid: your data](https://docs.liquid.ai/api/guides/your-data) |
