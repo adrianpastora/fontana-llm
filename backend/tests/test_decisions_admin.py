@@ -526,3 +526,28 @@ async def test_malformed_stored_chain_is_422_and_overwritable(client, seeded_ses
     r = await client.put("/api/decisions/settings", json={"chain": [{"model": "jev-1.14"}]})
     assert r.status_code == 200, r.text
     assert [e["model"] for e in r.json()["chain"]] == ["jev-1.14"]
+
+
+# ── data-use notices ─────────────────────────────────────────────────────────
+
+async def test_catalog_endpoint_exposes_data_use(client):
+    r = await client.get("/api/me/providers/catalog")
+    assert r.status_code == 200, r.text
+    by = {i["name"]: i for i in r.json()}
+    assert by["groq"]["data_use"] is None
+    assert by["mistral"]["data_use"]["policy"] == "trains_by_default"
+    assert by["mistral"]["data_use"]["opt_out_url"].startswith("https://")
+    assert by["gemini"]["data_use"]["policy"] == "logged"
+    assert by["openrouter"]["data_use"] is None
+    nem = next(m for m in by["openrouter"]["decision_models"] if m["id"].startswith("nvidia/nemotron-3.5"))
+    assert nem["data_use"]["policy"] == "logged"
+    jev = next(m for m in by["openrouter"]["decision_models"] if m["id"] == "typesafe/jev-1.14")
+    assert jev["data_use"] is None
+
+
+async def test_settings_routes_carry_data_use(client, seeded_session, regular_user):
+    s = (await client.get("/api/decisions/settings")).json()
+    nem = next(e for e in s["routes"] if e["model"] == "nemotron-3.5-decision-8b")
+    assert nem["routes"][0]["data_use"]["policy"] == "logged"
+    jev = next(e for e in s["routes"] if e["model"] == "jev-1.14")
+    assert all("data_use" in r and r["data_use"] is None for r in jev["routes"])

@@ -131,6 +131,7 @@ def _route_view(provider: str, model_id: str, keyed: dict) -> dict:
         "paid": catalog.is_paid(provider, model_id),
         # USD per million input tokens (None = no price on file).
         "price": cm.price[0] if cm is not None and cm.price else None,
+        "data_use": catalog.data_use_json(catalog.data_use_for(provider, model_id)),
     }
 
 

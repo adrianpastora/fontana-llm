@@ -27,7 +27,7 @@ def _catalog_info(name: str) -> dict:
     if entry is None:
         return {"free_tier": None, "catalog_verified": None, "fallback_models": [],
                 "kinds": ["chat"], "paid": False, "extra_fields": [],
-                "daily_budget_units": None, "decision_models": []}
+                "daily_budget_units": None, "decision_models": [], "data_use": None}
     return {
         "free_tier": entry.free_tier,
         "catalog_verified": entry.verified,
@@ -38,6 +38,7 @@ def _catalog_info(name: str) -> dict:
         "paid": entry.paid,
         "extra_fields": list(entry.extra_fields),
         "daily_budget_units": entry.daily_budget_units,
+        "data_use": provider_catalog.data_use_json(entry.data_use),
         "decision_models": [
             {
                 "id": m.id,
@@ -45,6 +46,7 @@ def _catalog_info(name: str) -> dict:
                 "paid": provider_catalog.is_paid(name, m.id),
                 "price": list(m.price) if m.price else None,
                 "decision": asdict(m.decision),
+                "data_use": provider_catalog.data_use_json(provider_catalog.data_use_for(name, m.id)),
             }
             for m in provider_catalog.decision_models(name)
         ],
