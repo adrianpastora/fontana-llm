@@ -552,6 +552,8 @@ async def test_batch_run_registers_questions_and_refit_makes_a_map(
     job, result = await _run_batch(session, http)
     assert result["samples"] == 1
     await jobs.finish(session, job.id, result, worker_id="w1")
+    # holdout is drawn at random: keep the only sample in the fit set
+    await session.execute(text("UPDATE decision_samples SET holdout = false"))
     await session.commit()
 
     assert await maps_repo.schedule_hourly_refits(session) == 1
