@@ -324,7 +324,7 @@ suposiciones en su código fuente hasta que se verifiquen de este modo.
 #### Trabajos muertos
 
 Un trabajo pasa a `dead` tras 5 intentos fallidos (backoff `min(30 * 2^(n-1), 3600)` s).
-Los encontrarás en la pestaña Decisiones (lista de trabajos) o con
+Los encontrarás en Providers > DECISION > STUCK JOBS o con
 `GET /api/decisions/jobs?status=dead`, y puedes vigilar
 `freeai_decision_jobs_dead`. Lee `last_error`, corrige la causa (clave, cuota,
 caída del proveedor) y:

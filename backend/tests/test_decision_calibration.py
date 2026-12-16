@@ -171,11 +171,11 @@ def test_metrics_empty_holdout():
 def test_gates_messages():
     s = DecisionSettings()
     m = {"n": 162, "n_holdout": 30, "agreement": 0.9, "mae": 0.1, "rank_corr": 0.9}
-    assert meets_gates(m, s) == ["faltan 38 muestras (162/200)"]
+    assert meets_gates(m, s) == ["38 more samples needed (162/200)"]
     ok = dict(m, n=200)
     assert meets_gates(ok, s) == []
     bad = dict(ok, rank_corr=0.72, agreement=0.81)
-    assert meets_gates(bad, s) == ["correlación de rangos 0.72 < 0.80", "acuerdo 0.81 < 0.85"]
+    assert meets_gates(bad, s) == ["rank correlation 0.72 < 0.80", "agreement 0.81 < 0.85"]
 
 
 def test_out_of_range_inputs_clamped():

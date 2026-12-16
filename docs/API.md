@@ -1052,7 +1052,7 @@ Lists the canonical models for which the user has a usable keyed route (see
 ## Admin — decisions (`/api/decisions/*`)
 
 **Auth:** panel login (JWT). Everything is scoped to the logged-in user. These
-are the endpoints behind the **Decisiones** tab. Error messages are in Spanish.
+are the endpoints behind the **DECISION** type of the **Providers** tab. Error messages are in English.
 `{fp}` is a question fingerprint (`q_<sha256>`), `{candidate}` a canonical
 backup model id. Pair endpoints are measured against the user's current
 principal and return `404` if there is no principal.
@@ -1066,7 +1066,7 @@ uses the provider's quota and is recorded in `usage_events` with
 shadow sampling. A provider failure is **not** an HTTP error:
 
 ```json
-{"ok": true, "model": "clef-flash", "latency_ms": 640, "message": "clave válida, modelo clef-flash responde"}
+{"ok": true, "model": "clef-flash", "latency_ms": 640, "message": "key is valid, model clef-flash answers"}
 {"ok": false, "error_kind": "auth", "message": "..."}
 ```
 
@@ -1115,8 +1115,8 @@ scalar above (`shadow_rate`, `shadow_target`, `shadow_maintenance_rate`,
 - `422` — unknown field.
 
 If the stored chain is malformed (edited by hand in the database), `GET`
-`/settings` and the gateway answer `422 cadena de decisión mal formada en los
-ajustes`; a `PUT` with a valid `chain` overwrites it.
+`/settings` and the gateway answer `422 malformed decision chain in
+settings`; a `PUT` with a valid `chain` overwrites it.
 
 ### `GET /api/decisions/questions`
 
@@ -1238,7 +1238,7 @@ If you're integrating a different UI, the endpoint set you need is:
 - **Clients tab:** `GET/POST/DELETE /api/clients`
 - **Analytics tab:** `GET /api/analytics?window_seconds=X&bucket_count=Y`
 - **Playground:** `POST /v1/chat/completions` with or without `stream`
-- **Decisiones tab:** `GET/PUT /api/decisions/settings`, `GET /api/decisions/questions`, the pair endpoints, calibration batches and jobs (see [Admin — decisions](#admin--decisions-apidecisions))
+- **Providers tab, DECISION type:** `GET/PUT /api/decisions/settings`, `GET /api/decisions/questions`, the pair endpoints, calibration batches and jobs (see [Admin — decisions](#admin--decisions-apidecisions))
 
 FastAPI's interactive docs at `/docs` are the authoritative spec — this
 document covers the surfaces a third-party client is most likely to hit.

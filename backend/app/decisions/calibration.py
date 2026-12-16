@@ -212,16 +212,16 @@ def metrics(qtype: str, fit_samples: list[Sample], holdout_samples: list[Sample]
 
 
 def meets_gates(m: dict, s: DecisionSettings) -> list[str]:
-    """Reasons (Spanish) why an equivalence cannot be approved; empty if it can."""
+    """Reasons why an equivalence cannot be approved; empty if it can."""
     reasons: list[str] = []
     n = m.get("n") or 0
     if n < s.approve_min_n:
-        reasons.append(f"faltan {s.approve_min_n - n} muestras ({n}/{s.approve_min_n})")
+        reasons.append(f"{s.approve_min_n - n} more samples needed ({n}/{s.approve_min_n})")
     if m.get("rank_corr") is None or m.get("agreement") is None:
-        reasons.append("sin muestras de validación (holdout vacío)")
+        reasons.append("no validation samples (empty holdout)")
         return reasons
     if m["rank_corr"] < s.approve_min_rank_corr:
-        reasons.append(f"correlación de rangos {m['rank_corr']:.2f} < {s.approve_min_rank_corr:.2f}")
+        reasons.append(f"rank correlation {m['rank_corr']:.2f} < {s.approve_min_rank_corr:.2f}")
     if m["agreement"] < s.approve_min_agreement:
-        reasons.append(f"acuerdo {m['agreement']:.2f} < {s.approve_min_agreement:.2f}")
+        reasons.append(f"agreement {m['agreement']:.2f} < {s.approve_min_agreement:.2f}")
     return reasons

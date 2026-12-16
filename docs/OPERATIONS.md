@@ -305,7 +305,7 @@ assumptions in their source until verified this way.
 #### Dead jobs
 
 A job becomes `dead` after 5 failed attempts (backoff `min(30 * 2^(n-1), 3600)` s).
-Find them in the Decisiones tab (jobs list) or with
+Find them in Providers > DECISION > STUCK JOBS or with
 `GET /api/decisions/jobs?status=dead`, and watch `freeai_decision_jobs_dead`.
 Read `last_error`, fix the cause (key, quota, provider outage) and:
 

@@ -108,15 +108,15 @@ class DecisionResponse(BaseModel):
 
 def parse_controls(header: Optional[str], body_controls: Optional[dict]) -> FreeAIControls:
     """Merge the ``X-FreeAI-Decision`` header (JSON) with the body ``freeai``
-    block; the body wins field by field. Raises ``ValueError`` (Spanish)."""
+    block; the body wins field by field. Raises ``ValueError``."""
     merged: dict[str, Any] = {}
     if header:
         try:
             parsed = json.loads(header)
         except json.JSONDecodeError as exc:
-            raise ValueError(f"La cabecera X-FreeAI-Decision no es JSON válido: {exc.msg}") from exc
+            raise ValueError(f"X-FreeAI-Decision header is not valid JSON: {exc.msg}") from exc
         if not isinstance(parsed, dict):
-            raise ValueError("La cabecera X-FreeAI-Decision debe ser un objeto JSON")
+            raise ValueError("X-FreeAI-Decision header must be a JSON object")
         merged.update(parsed)
     if body_controls:
         merged.update(body_controls)
@@ -124,9 +124,9 @@ def parse_controls(header: Optional[str], body_controls: Optional[dict]) -> Free
         return FreeAIControls.model_validate(merged)
     except ValidationError as exc:
         detail = "; ".join(
-            f"{'.'.join(str(p) for p in e['loc']) or 'controles'}: {e['msg']}" for e in exc.errors()
+            f"{'.'.join(str(p) for p in e['loc']) or 'controls'}: {e['msg']}" for e in exc.errors()
         )
-        raise ValueError(f"Controles freeai no válidos ({detail})") from exc
+        raise ValueError(f"Invalid freeai controls ({detail})") from exc
 
 
 def is_normalizable(req: DecisionRequest) -> bool:
@@ -161,36 +161,36 @@ def validate_answers(req: DecisionRequest, answers: dict) -> dict:
         if isinstance(v, bool) or not isinstance(v, (int, float)) or v != v or v in (
             float("inf"), float("-inf")
         ):
-            raise bad(f"'{qid}': {field} no es un número válido")
+            raise bad(f"'{qid}': {field} is not a valid number")
         if v < lo - _EPS or v > hi + _EPS:
-            raise bad(f"'{qid}': {field} fuera de rango")
+            raise bad(f"'{qid}': {field} out of range")
         return min(max(float(v), lo), hi)
 
     def probs(qid: str, raw: Any, allowed: Optional[list[str]]) -> dict[str, float]:
         if not isinstance(raw, dict) or not raw:
-            raise bad(f"'{qid}': faltan las probabilidades")
+            raise bad(f"'{qid}': missing probabilities")
         if allowed is not None:
             extra = [k for k in raw if k not in allowed]
             if extra:
-                raise bad(f"'{qid}': opción desconocida {extra[0]!r}")
-        clean = {str(k): num(qid, f"probabilidad {k}", v) for k, v in raw.items()}
+                raise bad(f"'{qid}': unknown option {extra[0]!r}")
+        clean = {str(k): num(qid, f"probability {k}", v) for k, v in raw.items()}
         if allowed is not None:
             clean = {k: clean.get(k, 0.0) for k in allowed}
         total = sum(clean.values())
         if total <= 0:
-            raise bad(f"'{qid}': las probabilidades suman 0")
+            raise bad(f"'{qid}': probabilities sum to 0")
         return {k: v / total for k, v in clean.items()}
 
     out: dict[str, Any] = {}
     for qid, q in req.questions.items():
         if not isinstance(answers, dict) or qid not in answers:
-            raise bad(f"falta la respuesta de '{qid}'")
+            raise bad(f"missing answer for '{qid}'")
         a = answers[qid]
         if q.type not in NORMALIZABLE_TYPES:
             out[qid] = a
             continue
         if not isinstance(a, dict) or a.get("type") != q.type:
-            raise bad(f"'{qid}': el tipo no coincide (esperado {q.type})")
+            raise bad(f"'{qid}': type mismatch (expected {q.type})")
         a = dict(a)
         if q.type == "noul":
             a["noul"] = num(qid, "noul", a.get("noul"))
@@ -198,7 +198,7 @@ def validate_answers(req: DecisionRequest, answers: dict) -> dict:
             options = list(q.criteria) if isinstance(q.criteria, dict) and q.criteria else None
             a["probabilities"] = probs(qid, a.get("probabilities"), options)
             if a.get("choice") not in a["probabilities"]:
-                raise bad(f"'{qid}': opción desconocida {a.get('choice')!r}")
+                raise bad(f"'{qid}': unknown option {a.get('choice')!r}")
             a["confidence"] = num(qid, "confidence", a.get("confidence"))
         else:  # score
             levels = None

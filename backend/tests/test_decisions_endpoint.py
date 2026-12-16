@@ -119,7 +119,7 @@ async def test_all_fail_503_with_attempts(client, keys, fake_decision_registry):
     r = await client.post("/typesafe/v1/systemone", json=_body())
     assert r.status_code == 503
     d = r.json()["detail"]
-    assert d["message"] == "ningún proveedor de decisión pudo contestar"
+    assert d["message"] == "no decision provider could answer"
     assert len(d["attempts"]) == 2
     assert d["attempts"][0]["provider"] == "typesafe"
     assert d["attempts"][0]["error_kind"] == "server_error"
@@ -294,7 +294,7 @@ async def test_budget_exhausted_skips_provider(client, keys, fake_decision_regis
     r = await client.post("/typesafe/v1/systemone", json=_body(model="clef-flash"))
     assert r.status_code == 503
     att = r.json()["detail"]["attempts"]
-    assert att[0]["provider"] == "cloudflare" and att[0]["detail"] == "presupuesto diario agotado"
+    assert att[0]["provider"] == "cloudflare" and att[0]["detail"] == "daily budget exhausted"
     assert fake_decision_registry.calls == []
 
 
@@ -658,7 +658,7 @@ async def test_conversion_failure_skips_remaining_routes_of_backup(
     assert r.status_code == 503
     att = r.json()["detail"]["attempts"]
     assert [a["provider"] for a in att] == ["typesafe", "openrouter", "liquid", "openrouter"]
-    assert att[2]["error_kind"] == "parsing" and "conversión" in att[2]["detail"]
+    assert att[2]["error_kind"] == "parsing" and "conversion" in att[2]["detail"]
     assert att[3]["error_kind"] == "parsing"
     assert len(fake_decision_registry.calls_to("liquid")) == 1
     # the backup's openrouter route (liquid/d1.2) was never called
@@ -676,4 +676,4 @@ async def test_malformed_stored_chain_is_422(client, keys, seeded_session, uid,
     body.pop("model")
     r = await client.post("/typesafe/v1/systemone", json=body)
     assert r.status_code == 422, r.text
-    assert "mal formada" in r.json()["detail"]
+    assert "malformed" in r.json()["detail"]

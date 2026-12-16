@@ -43,7 +43,7 @@ log = get_logger("freeai.decisions")
 
 FREEAI_ALIASES = ("", "freeai", "freeai-decide")
 JEV_FALLBACK = "jev-1.14"
-BUDGET_EXHAUSTED = "presupuesto diario agotado"
+BUDGET_EXHAUSTED = "daily budget exhausted"
 
 
 class UnknownModel(ValueError):
@@ -60,13 +60,13 @@ class ShadowQuotaUnavailable(Exception):
     Shadow calls never try the next route: the job is deferred instead."""
 
     def __init__(self, provider: str):
-        super().__init__(f"sin cuota de sombra en {provider}")
+        super().__init__(f"no shadow quota on {provider}")
         self.provider = provider
 
 
 class AllCandidatesFailed(Exception):
     def __init__(self, attempts: list["Attempt"]):
-        super().__init__("ningún proveedor de decisión pudo contestar")
+        super().__init__("no decision provider could answer")
         self.attempts = attempts
 
 
@@ -176,7 +176,7 @@ def resolve_principal(model_field: Optional[str], chain: list[ChainEntry]) -> Ch
         for provider, route_id, canon in _all_decision_models():
             if provider == prefix and rest in (route_id, canon):
                 return ChainEntry(canon, [provider])
-    raise UnknownModel(f"modelo desconocido: {m}")
+    raise UnknownModel(f"unknown model: {m}")
 
 
 def candidate_routes(entry: ChainEntry, keyed: dict) -> list[tuple[str, str]]:
@@ -309,11 +309,11 @@ def _convert(req: DecisionRequest, answers: dict, maps: dict) -> dict:
     for qid, q in req.questions.items():
         ans, entry = answers.get(qid), maps.get(qid)
         if ans is None or entry is None:
-            raise ProviderError("decision", f"'{qid}': no se puede convertir", kind=ErrorKind.PARSING)
+            raise ProviderError("decision", f"'{qid}': cannot be converted", kind=ErrorKind.PARSING)
         try:
             out[qid] = calibration.convert_answer(q.type, ans, entry[1].knots, q.criteria)
         except Exception as exc:  # noqa: BLE001
-            raise ProviderError("decision", f"'{qid}': conversión fallida ({exc})",
+            raise ProviderError("decision", f"'{qid}': conversion failed ({exc})",
                                 kind=ErrorKind.PARSING) from exc
     return out
 
@@ -364,16 +364,16 @@ async def decide(
             # Deterministic failure: another route of the same backup would only
             # waste (possibly paid) calls.
             skip(provider_name, route_model, "parsing",
-                 "conversión fallida en una ruta anterior de este modelo", "skipped_conversion")
+                 "conversion failed on an earlier route of this model", "skipped_conversion")
             continue
         dto = keyed[provider_name]
         ok, reason = supports(provider_name, route_model, req)
         if not ok:
-            skip(provider_name, route_model, "unsupported", reason or "no admitido", "skipped_capability")
+            skip(provider_name, route_model, "unsupported", reason or "not supported", "skipped_capability")
             continue
         provider = build_decision_provider(provider_name, dto.api_key, dto.default_model, dto.extra)
         if provider is None:
-            skip(provider_name, route_model, "unsupported", "el proveedor no admite decisiones",
+            skip(provider_name, route_model, "unsupported", "the provider does not support decisions",
                  "skipped_capability")
             continue
 
@@ -391,7 +391,7 @@ async def decide(
             if shadow:
                 raise ShadowQuotaUnavailable(provider_name)
             skip(provider_name, route_model, "rate_limited",
-                 "sin cuota disponible o en cuarentena", "skipped_quota")
+                 "no quota available or quarantined", "skipped_quota")
             continue
 
         spec = _route_spec(provider_name, route_model)

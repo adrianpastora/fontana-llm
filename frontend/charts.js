@@ -573,13 +573,13 @@ function renderHistoricalByModel(data) {
   el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet">${bars}</svg>`;
 }
 
-// Equivalence curve of a decision pair: candidate answer (x) -> principal answer (y),
+// Equivalence curve of a decision pair: candidate answer (x) -> primary answer (y),
 // both 0-1. `points` are `{key, x, y}` samples, `knots` maps key -> [[x, y], ...].
 // The dashed diagonal is "same scale", so the gap to it is what the conversion fixes.
 function renderCalibrationCurve(el, points, knots) {
   const keys = [...new Set([...(points || []).map((p) => p.key), ...Object.keys(knots || {})])];
   if (!keys.length) {
-    el.innerHTML = `<div class="chart-card__empty">todavía no hay muestras ni curva</div>`;
+    el.innerHTML = `<div class="chart-card__empty">no samples or curve yet</div>`;
     return;
   }
   const colors = ["var(--amber)", "var(--cyan)", "var(--moss)", "var(--rose)", "var(--amber-soft)"];
@@ -592,8 +592,8 @@ function renderCalibrationCurve(el, points, knots) {
   const grid = ticks.map((t) => `
     <line class="svg-grid" x1="${sx(t)}" y1="${sy(0)}" x2="${sx(t)}" y2="${sy(1)}" />
     <line class="svg-grid" x1="${sx(0)}" y1="${sy(t)}" x2="${sx(1)}" y2="${sy(t)}" />
-    <text class="svg-label" x="${sx(t)}" y="${Number(sy(0)) + 14}" text-anchor="middle">${String(t).replace(".", ",")}</text>
-    <text class="svg-label" x="${L - 8}" y="${Number(sy(t)) + 3}" text-anchor="end">${String(t).replace(".", ",")}</text>
+    <text class="svg-label" x="${sx(t)}" y="${Number(sy(0)) + 14}" text-anchor="middle">${t}</text>
+    <text class="svg-label" x="${L - 8}" y="${Number(sy(t)) + 3}" text-anchor="end">${t}</text>
   `).join("");
   const dots = (points || []).map((p) =>
     `<circle class="svg-dot" cx="${sx(p.x)}" cy="${sy(p.y)}" r="2.6" style="fill:${color(p.key)}" />`).join("");
@@ -609,13 +609,13 @@ function renderCalibrationCurve(el, points, knots) {
     : "";
   el.innerHTML = `
     <svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet" role="img"
-         aria-label="curva de equivalencia entre el suplente y el principal">
+         aria-label="equivalence curve between the fallback and the primary">
       ${grid}
       <line class="svg-axis" x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(0)}" />
       <line class="svg-axis" x1="${sx(0)}" y1="${sy(0)}" x2="${sx(0)}" y2="${sy(1)}" />
       <line class="svg-grid" x1="${sx(0)}" y1="${sy(0)}" x2="${sx(1)}" y2="${sy(1)}" style="stroke-dasharray:6 4" />
       ${dots}${curves}${legend}
-      <text class="svg-label" x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">suplente (lo que contesta)</text>
-      <text class="svg-label" transform="translate(11,${T + ph / 2}) rotate(-90)" text-anchor="middle">principal (a lo que equivale)</text>
+      <text class="svg-label" x="${L + pw / 2}" y="${H - 6}" text-anchor="middle">fallback (what it answers)</text>
+      <text class="svg-label" transform="translate(11,${T + ph / 2}) rotate(-90)" text-anchor="middle">primary (what it maps to)</text>
     </svg>`;
 }

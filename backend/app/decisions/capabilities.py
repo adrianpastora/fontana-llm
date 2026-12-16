@@ -18,9 +18,9 @@ def supports(provider: str, model_id: str, req: DecisionRequest) -> tuple[bool, 
         return True, None
     for q in req.questions.values():
         if q.type not in spec.types:
-            return False, f"tipo de pregunta no admitido: {q.type}"
+            return False, f"unsupported question type: {q.type}"
     if spec.max_questions is not None and len(req.questions) > spec.max_questions:
-        return False, f"máximo {spec.max_questions} preguntas"
+        return False, f"at most {spec.max_questions} questions"
     if req.assets and not spec.images:
-        return False, "el modelo no admite imágenes"
+        return False, "the model does not accept images"
     return True, None

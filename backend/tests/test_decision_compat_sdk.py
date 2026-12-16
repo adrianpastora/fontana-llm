@@ -80,7 +80,7 @@ async def test_sdk_503_raises_api_error(sdk, fake_decision_registry):
     with pytest.raises(TypeSafeAPIError) as ei:
         await sdk.system_one("x", QUESTIONS, model="jev-1.14")
     assert ei.value.status == 503
-    assert ei.value.body["detail"]["message"].startswith("ningún")
+    assert ei.value.body["detail"]["message"].startswith("no decision provider")
 
 
 @pytest.mark.asyncio

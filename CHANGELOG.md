@@ -18,6 +18,17 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
   side-by-side `.es.md` translation (README.es.md, docs/API.es.md, …), with an
   `English | Español` switcher at the top of both versions.
 
+### Changed
+- **Decisions moved into the Providers tab.** The separate "07 Decisiones" tab
+  is gone; the Providers tab now has a type switch (CHAT / DECISION) and the
+  decision view (providers, chain, questions, shadow and batches, stuck jobs)
+  lives under DECISION. API Docs is tab 07 again.
+- **Decision panel and API messages in English.** The decision UI, the
+  decision provider guides and the user-facing error and approval messages
+  of the decision endpoints are now in English, like the rest of the app.
+  Pair status values (`sin_datos`, `calibrando`, …) are unchanged. Rows
+  stored before this change keep their old Spanish `last_error` text.
+
 ### Fixed
 - Broken doc anchors: docs/API.md linked a non-existent REVIEW.md section and
   docs/REVIEW.md pointed at OPERATIONS.md § 5 instead of § 6 (Troubleshooting).

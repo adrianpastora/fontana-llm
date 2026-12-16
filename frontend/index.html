@@ -101,12 +101,8 @@
       <span class="ribbon__index">06</span>
       <span class="ribbon__label">Users</span>
     </div>
-    <div class="ribbon__item" data-tab="decisions">
-      <span class="ribbon__index">07</span>
-      <span class="ribbon__label">Decisiones</span>
-    </div>
     <div class="ribbon__item" data-tab="api">
-      <span class="ribbon__index">08</span>
+      <span class="ribbon__index">07</span>
       <span class="ribbon__label">API&nbsp;Docs</span>
     </div>
   </div>
@@ -443,12 +439,59 @@
         </button>
       </div>
     </div>
-    <p class="panel__lede">
-      Six free-tier endpoints stand by. Drop in API keys, weight your favorites, and FreeAI routes
-      every prompt to whoever has the right capability and the most headroom left in their daily quota.
-    </p>
+    <div class="kind-switch" role="tablist" aria-label="Provider type">
+      <button type="button" class="kind-switch__btn is-active" role="tab" id="kindTabChat"
+              data-kind="chat" aria-selected="true" aria-controls="kindViewChat">
+        <span class="kind-switch__label">CHAT</span>
+        <span class="kind-switch__hint">text generation · /v1/chat</span>
+      </button>
+      <button type="button" class="kind-switch__btn" role="tab" id="kindTabDecision"
+              data-kind="decision" aria-selected="false" aria-controls="kindViewDecision" tabindex="-1">
+        <span class="kind-switch__label">DECISION</span>
+        <span class="kind-switch__hint">scores &amp; choices · /typesafe</span>
+      </button>
+    </div>
 
-    <div class="provider-grid" id="providerGrid"></div>
+    <div class="kind-view" id="kindViewChat" role="tabpanel" aria-labelledby="kindTabChat" data-kind-view="chat">
+      <p class="panel__lede">
+        Six free-tier endpoints stand by. Drop in API keys, weight your favorites, and FreeAI routes
+        every prompt to whoever has the right capability and the most headroom left in their daily quota.
+      </p>
+
+      <div class="provider-grid" id="providerGrid"></div>
+    </div>
+
+    <div class="kind-view" id="kindViewDecision" role="tabpanel" aria-labelledby="kindTabDecision" data-kind-view="decision" hidden>
+      <div class="chart-card chart-card--wide dec-explainer" id="decExplainer">
+        <h3 class="chart-card__title">WHAT&nbsp;IS&nbsp;THIS?</h3>
+        <p>A decision model doesn't write text: it answers closed questions (does it pass or not?
+          which of these options? what score from 1 to 10?) with numbers between 0 and 1. Every model
+          has its own scale, so one model's 0.55 can mean the same as another's 0.40. That's why FreeAI
+          measures those equivalences on real cases before trusting a fallback, and only answers with
+          an approved one.</p>
+        <blockquote class="dec-explainer__example">Jev says 0.40 and Clef says 0.55 for the same offer. After 412 cases, FreeAI knows Clef's 0.55 equals Jev's 0.40. When Jev runs out of quota, Clef answers and you get 0.40, flagged as "converted".</blockquote>
+      </div>
+
+      <div id="decError" class="modal-error" hidden></div>
+
+      <h3 class="dec-h">PROVIDERS</h3>
+      <div class="provider-grid" id="decProviders"></div>
+
+      <h3 class="dec-h">CHAIN</h3>
+      <div class="chart-card chart-card--wide"><div id="decChain"></div></div>
+
+      <h3 class="dec-h">QUESTIONS</h3>
+      <div class="chart-card chart-card--wide"><div id="decQuestions"></div></div>
+
+      <div id="decPair"></div>
+
+      <h3 class="dec-h">SHADOW&nbsp;&amp;&nbsp;BATCHES</h3>
+      <div class="chart-row">
+        <div class="chart-card"><h3 class="chart-card__title">SETTINGS</h3><div id="decSettings"></div></div>
+        <div class="chart-card"><h3 class="chart-card__title">CALIBRATION&nbsp;BATCH&nbsp;(JSONL)</h3><div id="decBatch"></div></div>
+      </div>
+      <div class="chart-card chart-card--wide"><h3 class="chart-card__title">STUCK&nbsp;JOBS</h3><div id="decJobs"></div></div>
+    </div>
   </section>
 
   <!-- ───────── STRATEGY ───────── -->
@@ -785,52 +828,6 @@
         <div class="chart-card__body" id="chartUserUsage"></div>
       </div>
     </div>
-  </section>
-
-  <!-- ───────── DECISIONES ───────── -->
-  <section class="panel" data-panel="decisions">
-    <div class="panel__head">
-      <div class="panel__head-left">
-        <div class="ascii-arrow">└──▶</div>
-        <h2 class="panel__title">DECISIONES</h2>
-      </div>
-      <div class="panel__head-right">
-        <button class="ghost-button" id="decRefresh">
-          <span>ACTUALIZAR</span>
-          <span class="ghost-button__char">↻</span>
-        </button>
-      </div>
-    </div>
-
-    <div class="chart-card chart-card--wide dec-explainer" id="decExplainer">
-      <h3 class="chart-card__title">¿QUÉ&nbsp;ES&nbsp;ESTO?</h3>
-      <p>Un modelo de decisión no escribe texto: contesta preguntas cerradas (¿cumple o no cumple?,
-        ¿cuál de estas opciones?, ¿qué nota del 1 al 10?) con números entre 0 y 1. Cada modelo tiene
-        su propia escala, así que un 0,55 de uno puede significar lo mismo que un 0,40 de otro.
-        Por eso FreeAI mide esas equivalencias con casos reales antes de fiarse de un suplente, y
-        solo contesta con un suplente aprobado.</p>
-      <blockquote class="dec-explainer__example">Jev dice 0,40 y Clef dice 0,55 para la misma oferta. Después de ver 412 casos, FreeAI sabe que el 0,55 de Clef equivale al 0,40 de Jev. Cuando Jev se queda sin cuota, contesta Clef y tú recibes 0,40, con la marca «convertido».</blockquote>
-    </div>
-
-    <div id="decError" class="modal-error" hidden></div>
-
-    <h3 class="dec-h">PROVEEDORES</h3>
-    <div class="provider-grid" id="decProviders"></div>
-
-    <h3 class="dec-h">CADENA</h3>
-    <div class="chart-card chart-card--wide"><div id="decChain"></div></div>
-
-    <h3 class="dec-h">PREGUNTAS</h3>
-    <div class="chart-card chart-card--wide"><div id="decQuestions"></div></div>
-
-    <div id="decPair"></div>
-
-    <h3 class="dec-h">SOMBRA&nbsp;Y&nbsp;LOTES</h3>
-    <div class="chart-row">
-      <div class="chart-card"><h3 class="chart-card__title">AJUSTES</h3><div id="decSettings"></div></div>
-      <div class="chart-card"><h3 class="chart-card__title">LOTE&nbsp;DE&nbsp;CALIBRACIÓN&nbsp;(JSONL)</h3><div id="decBatch"></div></div>
-    </div>
-    <div class="chart-card chart-card--wide"><h3 class="chart-card__title">TRABAJOS&nbsp;ATASCADOS</h3><div id="decJobs"></div></div>
   </section>
 
   <!-- ───────── API ───────── -->

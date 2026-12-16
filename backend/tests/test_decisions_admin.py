@@ -42,7 +42,7 @@ async def test_provider_test_ok(client, seeded_session, regular_user, fake_decis
     assert j["ok"] is True, j
     assert j["model"] == "jev-1.14"
     assert isinstance(j["latency_ms"], int)
-    assert j["message"] == "clave válida, modelo jev-1.14 responde"
+    assert j["message"] == "key is valid, model jev-1.14 answers"
     call = fake_decision_registry.calls_to("typesafe")[0]
     assert call.req.state == "FreeAI test"
     assert [q.type for q in call.req.questions.values()] == ["noul"]
@@ -395,11 +395,11 @@ async def test_batch_upload_limits(client, seeded_session, regular_user):
                           headers={"content-type": "text/plain"})
     assert r.status_code == 400
     r = await client.post("/api/decisions/calibration/batches", content="\n".join([_line(), _line(), "{nope"]))
-    assert r.status_code == 400 and "línea 3" in r.json()["detail"]
+    assert r.status_code == 400 and "line 3" in r.json()["detail"]
     r = await client.post("/api/decisions/calibration/batches", content="\n".join([_line(), "", _line()]))
-    assert r.status_code == 400 and "línea 2" in r.json()["detail"]
+    assert r.status_code == 400 and "line 2" in r.json()["detail"]
     r = await client.post("/api/decisions/calibration/batches", content=json.dumps({"state": "x"}))
-    assert r.status_code == 400 and "línea 1" in r.json()["detail"]
+    assert r.status_code == 400 and "line 1" in r.json()["detail"]
     r = await client.post("/api/decisions/calibration/batches", content="")
     assert r.status_code == 400
     n = (await seeded_session.execute(text("SELECT count(*) FROM decision_batches"))).scalar_one()
@@ -473,7 +473,7 @@ async def test_dead_jobs_hide_payload_and_retry_rules(client, seeded_session, re
     assert len(allrows) == 3 and "secret" not in json.dumps(allrows)
 
     r = await client.post(f"/api/decisions/jobs/{item}/retry")
-    assert r.status_code == 409 and "vuelve a enviar el lote" in r.json()["detail"]
+    assert r.status_code == 409 and "send the batch again" in r.json()["detail"]
     r = await client.post(f"/api/decisions/jobs/{refit}/retry")
     assert r.status_code == 200, r.text
     st = (await seeded_session.execute(text(
@@ -521,7 +521,7 @@ async def test_malformed_stored_chain_is_422_and_overwritable(client, seeded_ses
     await seeded_session.commit()
     r = await client.get("/api/decisions/settings")
     assert r.status_code == 422, r.text
-    assert "mal formada" in r.json()["detail"]
+    assert "malformed" in r.json()["detail"]
     # writing a valid chain repairs it
     r = await client.put("/api/decisions/settings", json={"chain": [{"model": "jev-1.14"}]})
     assert r.status_code == 200, r.text

@@ -109,7 +109,7 @@ async def test_cloudflare_missing_account_id_no_network():
     with pytest.raises(ProviderError) as ei:
         await p.decide(_request(), "clef-flash", client)
     assert ei.value.kind == ErrorKind.AUTH
-    assert "falta account_id" in ei.value.message
+    assert "missing account_id" in ei.value.message
     post.assert_not_called()
 
 
@@ -121,7 +121,7 @@ async def test_cloudflare_invalid_account_id_no_network(bad):
     with pytest.raises(ProviderError) as ei:
         await p.decide(_request(), "clef-flash", client)
     assert ei.value.kind == ErrorKind.AUTH
-    assert "account_id no válido" in ei.value.message
+    assert "invalid account_id" in ei.value.message
     post.assert_not_called()
 
 

@@ -58,9 +58,9 @@ from app.repositories.pricing_repo import PricingRepository
 log = get_logger("freeai.decisions.shadow")
 
 QUOTA_DEFER = dt.timedelta(minutes=15)
-PAID_CAP_REASON = "tope de pago"
-PAID_UNPRICED_REASON = "ruta de pago sin precio"
-QUOTA_REASON = "sin cuota de sombra"
+PAID_CAP_REASON = "paid cap reached"
+PAID_UNPRICED_REASON = "paid route has no price"
+QUOTA_REASON = "no shadow quota"
 
 
 def _utcnow() -> dt.datetime:
@@ -158,7 +158,7 @@ class LeaseLost(Exception):
 
 async def _hold_lease(session: AsyncSession, job: jobs.Job, worker_id: Optional[str]) -> None:
     if worker_id is not None and not await jobs.extend_lease(session, job.id, worker_id):
-        raise LeaseLost(f"lease perdido en el trabajo {job.id}")
+        raise LeaseLost(f"lease lost on job {job.id}")
 
 
 class _Deferred(Exception):

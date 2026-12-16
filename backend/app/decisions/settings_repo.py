@@ -49,14 +49,14 @@ def _chain_from_json(raw: Any) -> list["ChainEntry"]:
     if raw is None:
         return []
     if not isinstance(raw, list):
-        raise MalformedChain("cadena de decisión mal formada en los ajustes: no es una lista")
+        raise MalformedChain("malformed decision chain in settings: not a list")
     out = []
     for i, e in enumerate(raw):
         providers = e.get("providers") if isinstance(e, dict) else None
         if (not isinstance(e, dict) or not isinstance(e.get("model"), str)
                 or not (providers is None or (isinstance(providers, list)
                                               and all(isinstance(p, str) for p in providers)))):
-            raise MalformedChain(f"cadena de decisión mal formada en los ajustes: entrada {i}")
+            raise MalformedChain(f"malformed decision chain in settings: entry {i}")
         out.append(ChainEntry(e["model"], providers))
     return out
 
@@ -90,7 +90,7 @@ class SettingsRepository:
     async def put(self, user_id: int, **changes: Any) -> DecisionSettings:
         unknown = set(changes) - set(_SCALARS) - {"chain"}
         if unknown:
-            raise ValueError(f"ajustes desconocidos: {', '.join(sorted(unknown))}")
+            raise ValueError(f"unknown settings: {', '.join(sorted(unknown))}")
         params: dict[str, Any] = {"u": user_id}
         names: list[str] = []
         for k, v in changes.items():

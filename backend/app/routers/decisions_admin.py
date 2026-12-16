@@ -46,7 +46,7 @@ async def test_provider(
     models = catalog.decision_models(name)
     dto = await UserProviderRepository(session).get(user.id, name)
     if not models or dto is None or not dto.api_key:
-        raise HTTPException(status_code=404, detail="proveedor sin clave configurada")
+        raise HTTPException(status_code=404, detail="provider has no key configured")
 
     default = next((m for m in models if m.id == dto.default_model), models[0])
     # Pin the principal to this provider so the paid rule never blocks a
@@ -55,7 +55,7 @@ async def test_provider(
     req = DecisionRequest.model_validate({
         "model": principal.model,
         "state": "FreeAI test",
-        "questions": {"q": {"type": "noul", "instructions": "¿Es una prueba?"}},
+        "questions": {"q": {"type": "noul", "instructions": "Is this a test?"}},
     })
 
     started = time.time()
@@ -69,9 +69,9 @@ async def test_provider(
     except router_core.AllCandidatesFailed as exc:
         first = exc.attempts[0] if exc.attempts else None
         return _failure((first.error_kind if first else None) or "unavailable",
-                        first.detail if first else "ningún proveedor pudo contestar")
+                        first.detail if first else "no provider could answer")
     except router_core.NoCandidates:
-        return _failure("unavailable", "ningún proveedor pudo contestar")
+        return _failure("unavailable", "no provider could answer")
     except ProviderError as exc:
         return _failure(exc.kind.value, exc.message)
 
@@ -79,7 +79,7 @@ async def test_provider(
         "ok": True,
         "model": outcome.model,
         "latency_ms": int((time.time() - started) * 1000),
-        "message": f"clave válida, modelo {outcome.model} responde",
+        "message": f"key is valid, model {outcome.model} answers",
     }
 
 
@@ -208,10 +208,10 @@ async def put_settings(
     changes = body.model_dump(exclude={"chain", "confirm_principal_change"}, exclude_none=True)
     for name in _UNIT_FIELDS:
         if name in changes and not 0 <= changes[name] <= 1:
-            raise HTTPException(status_code=400, detail=f"{name} debe estar entre 0 y 1")
+            raise HTTPException(status_code=400, detail=f"{name} must be between 0 and 1")
     for name, low in _MIN_FIELDS.items():
         if name in changes and changes[name] < low:
-            raise HTTPException(status_code=400, detail=f"{name} debe ser al menos {low}")
+            raise HTTPException(status_code=400, detail=f"{name} must be at least {low}")
 
     if body.chain is not None:
         keyed = await router_core._keyed_providers(session, user.id)
@@ -220,15 +220,15 @@ async def put_settings(
         chain = []
         for e in body.chain:
             if e.model not in known:
-                raise HTTPException(status_code=400, detail=f"modelo desconocido: {e.model}")
+                raise HTTPException(status_code=400, detail=f"unknown model: {e.model}")
             if e.model in seen:
-                raise HTTPException(status_code=400, detail=f"modelo repetido en la cadena: {e.model}")
+                raise HTTPException(status_code=400, detail=f"model repeated in the chain: {e.model}")
             seen.add(e.model)
             entry = router_core.ChainEntry(e.model, e.providers)
             if not router_core.candidate_routes(entry, keyed):
                 raise HTTPException(
                     status_code=400,
-                    detail=f"el modelo {e.model} no tiene ninguna ruta con clave configurada")
+                    detail=f"model {e.model} has no route with a configured key")
             chain.append(entry)
 
         try:
@@ -242,8 +242,8 @@ async def put_settings(
         if old is not None and new != old and not body.confirm_principal_change:
             lost = await _approvals_lost(session, user.id, old)
             raise HTTPException(status_code=409, detail={
-                "message": "cambiar el modelo principal deja sin efecto las aprobaciones actuales "
-                           "(las equivalencias se miden contra el principal)",
+                "message": "changing the principal model voids the current approvals "
+                           "(equivalences are measured against the principal)",
                 "approvals_lost": lost,
             })
         changes["chain"] = chain
@@ -317,7 +317,7 @@ async def _get_question(session: AsyncSession, user_id: int, fp: str):
         f"SELECT {_Q_COLS} FROM decision_questions WHERE user_id = :u AND fingerprint = :fp"),
         {"u": user_id, "fp": fp})).mappings().first()
     if row is None:
-        raise HTTPException(status_code=404, detail="pregunta desconocida")
+        raise HTTPException(status_code=404, detail="unknown question")
     return row
 
 
@@ -358,7 +358,7 @@ async def put_cut_points(
     cuts = body.cut_points
     if not cuts or any(not 0 < c < 1 for c in cuts):
         raise HTTPException(status_code=400,
-                            detail="los cortes deben ser uno o más valores entre 0 y 1 (exclusivos)")
+                            detail="cut points must be one or more values between 0 and 1 (exclusive)")
     cuts = sorted(set(cuts))
     await session.execute(
         text("UPDATE decision_questions SET cut_points = :c WHERE user_id = :u AND fingerprint = :fp"
@@ -374,7 +374,7 @@ async def _pair_context(session: AsyncSession, user_id: int, fp: str,
     q = await _get_question(session, user_id, fp)
     chain = await router_core.effective_chain(session, user_id)
     if not chain:
-        raise HTTPException(status_code=404, detail="no hay modelo principal configurado")
+        raise HTTPException(status_code=404, detail="no principal model configured")
     principal = chain[0].model
     if candidate not in {e.model for e in chain[1:]}:
         has_data = (await session.execute(text(
@@ -386,7 +386,7 @@ async def _pair_context(session: AsyncSession, user_id: int, fp: str,
             "AND reference_model = :ref AND candidate_model = :c)"),
             {"u": user_id, "fp": fp, "ref": principal, "c": candidate})).scalar_one()
         if not has_data:
-            raise HTTPException(status_code=404, detail="pareja desconocida")
+            raise HTTPException(status_code=404, detail="unknown pair")
     return q, principal
 
 
@@ -439,7 +439,7 @@ async def get_pair(
         "knots": versions[-1].knots if versions else None,
         # Why the latest version cannot be approved yet (empty = it can).
         "gate_reasons": (calibration.meets_gates(versions[-1].metrics, settings)
-                         if versions else ["no hay versiones del mapa"]),
+                         if versions else ["the map has no versions"]),
         "points": _points(q["type"], rows),
     }
 
@@ -465,7 +465,7 @@ async def approve_pair(
             user.id, fp, principal, candidate, body.version, user.username, settings)
     except GateNotMet as exc:
         raise HTTPException(status_code=409, detail={
-            "message": "no se cumplen los requisitos para aprobar", "reasons": exc.reasons})
+            "message": "approval requirements not met", "reasons": exc.reasons})
     return _approval_view(a)
 
 
@@ -504,9 +504,9 @@ async def seed_pair(
     maps = MapsRepository(session)
     old = await maps.latest(user.id, old_fp, principal, candidate)
     if old is None:
-        raise HTTPException(status_code=404, detail="la pareja anterior no tiene mapa que copiar")
+        raise HTTPException(status_code=404, detail="the old pair has no map to copy")
     if await maps.latest(user.id, fp, principal, candidate) is not None:
-        raise HTTPException(status_code=409, detail="la pareja nueva ya tiene versiones del mapa")
+        raise HTTPException(status_code=409, detail="the new pair already has map versions")
     mv = await maps.create(user.id, fp, principal, candidate, old.knots,
                            {"seeded_from": old_fp}, 0)
     return {"version": mv.version}
@@ -515,39 +515,39 @@ async def seed_pair(
 # ───────────── calibration batches and jobs ─────────────
 
 def _bad_line(n: int, why: str) -> HTTPException:
-    return HTTPException(status_code=400, detail=f"línea {n}: {why}")
+    return HTTPException(status_code=400, detail=f"line {n}: {why}")
 
 
 def _parse_batch(body: bytes) -> list[dict]:
     try:
         raw = body.decode("utf-8-sig")
     except UnicodeDecodeError:
-        raise HTTPException(status_code=400, detail="el lote debe estar en UTF-8")
+        raise HTTPException(status_code=400, detail="the batch must be UTF-8")
     if raw.endswith("\n"):
         raw = raw[:-1]
     lines = raw.split("\n")
     if len(lines) > MAX_BATCH_LINES:
         raise HTTPException(status_code=400,
-                            detail=f"el lote tiene {len(lines)} líneas; el máximo es {MAX_BATCH_LINES}")
+                            detail=f"the batch has {len(lines)} lines; the maximum is {MAX_BATCH_LINES}")
     payloads = []
     for n, line in enumerate(lines, start=1):
         line = line.rstrip("\r")
         if not line.strip():
-            raise _bad_line(n, "vacía")
+            raise _bad_line(n, "empty")
         try:
             req = DecisionRequest.model_validate(json.loads(line))
         except json.JSONDecodeError:
-            raise _bad_line(n, "no es JSON válido")
+            raise _bad_line(n, "not valid JSON")
         except ValidationError as exc:
             err = exc.errors()[0]
             raise _bad_line(n, f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}")
         if not req.questions:
-            raise _bad_line(n, "no tiene preguntas")
+            raise _bad_line(n, "no questions")
         if req.assets:
-            raise _bad_line(n, "los lotes no admiten assets")
+            raise _bad_line(n, "batches do not accept assets")
         bad = next((q.type for q in req.questions.values() if q.type not in BATCHABLE_TYPES), None)
         if bad is not None:
-            raise _bad_line(n, f"tipo de pregunta no admitido en lotes: {bad}")
+            raise _bad_line(n, f"question type not supported in batches: {bad}")
         payloads.append({
             "state": req.state,
             "questions": {k: q.model_dump(mode="json", exclude_none=True)
@@ -558,7 +558,7 @@ def _parse_batch(body: bytes) -> list[dict]:
 
 async def _read_capped(request: Request, limit: int) -> bytes:
     """The request body, or ``413`` as soon as it exceeds ``limit`` bytes."""
-    too_big = HTTPException(status_code=413, detail=f"el lote supera {limit // (1024 * 1024)} MB")
+    too_big = HTTPException(status_code=413, detail=f"the batch exceeds {limit // (1024 * 1024)} MB")
     try:
         if int(request.headers.get("content-length") or 0) > limit:
             raise too_big
@@ -597,7 +597,7 @@ async def get_batch(
         "SELECT total, done, failed FROM decision_batches WHERE id = :b AND user_id = :u"),
         {"b": batch_id, "u": user.id})).mappings().first()
     if row is None:
-        raise HTTPException(status_code=404, detail="lote desconocido")
+        raise HTTPException(status_code=404, detail="unknown batch")
     return {"total": row["total"], "done": row["done"], "failed": row["failed"],
             "queued": max(row["total"] - row["done"] - row["failed"], 0)}
 
@@ -625,10 +625,10 @@ async def retry_job(
         "SELECT kind FROM decision_jobs WHERE id = :i AND user_id = :u"),
         {"i": job_id, "u": user.id})).first()
     if row is None:
-        raise HTTPException(status_code=404, detail="trabajo desconocido")
+        raise HTTPException(status_code=404, detail="unknown job")
     if row.kind != "refit":
         raise HTTPException(status_code=409,
-                            detail="el estado ya se borró; vuelve a enviar el lote")
+                            detail="the job state was already deleted; send the batch again")
     if not await jobs.retry(session, job_id):
-        raise HTTPException(status_code=409, detail="el trabajo no se puede reintentar ahora")
+        raise HTTPException(status_code=409, detail="the job cannot be retried right now")
     return {"ok": True}

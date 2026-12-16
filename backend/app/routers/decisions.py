@@ -49,7 +49,7 @@ async def systemone(
     # is forwarded.
     raw_controls = body.pop("freeai", None)
     if raw_controls is not None and not isinstance(raw_controls, dict):
-        return _detail(400, "Controles freeai no válidos (el campo freeai debe ser un objeto)")
+        return _detail(400, "Invalid freeai controls (the freeai field must be an object)")
     try:
         controls = parse_controls(request.headers.get("X-FreeAI-Decision"), raw_controls)
     except ValueError as exc:
@@ -71,7 +71,7 @@ async def systemone(
         return _detail(400, str(exc))
     except router_core.NoCandidates:
         return _detail(503, {
-            "message": "ningún proveedor de decisión pudo contestar",
+            "message": "no decision provider could answer",
             "attempts": [],
         })
 
@@ -84,7 +84,7 @@ async def systemone(
         )
     except router_core.AllCandidatesFailed as exc:
         return _detail(503, {
-            "message": "ningún proveedor de decisión pudo contestar",
+            "message": "no decision provider could answer",
             "attempts": [asdict(a) for a in exc.attempts],
         })
     except ProviderError as exc:
@@ -111,15 +111,15 @@ async def list_models(
     models = [
         {
             "name": canon,
-            "description": f"Modelo de decisión {canon}.",
+            "description": f"Decision model {canon}.",
             "release_date": _RELEASE_DATE,
         }
         for canon in router_core.known_canonicals()
         if router_core.candidate_routes(router_core.ChainEntry(canon), keyed)
     ]
     models += [
-        {"name": "freeai", "description": "Modelo principal configurado en FreeAI.",
+        {"name": "freeai", "description": "Principal model configured in FreeAI.",
          "release_date": _RELEASE_DATE},
-        {"name": "freeai-decide", "description": "Alias de freeai.", "release_date": _RELEASE_DATE},
+        {"name": "freeai-decide", "description": "Alias of freeai.", "release_date": _RELEASE_DATE},
     ]
     return {"models": models}

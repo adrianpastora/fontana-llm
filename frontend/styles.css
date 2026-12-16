@@ -3153,7 +3153,36 @@ body.dark .user-usage-row__bar { background: #100e0a; border-color: var(--char-3
 .dw-result.is-ok { color: var(--moss); }
 .dw-result.is-error { color: var(--rose); }
 
-/* ── Decisiones tab (v0.16.0) ── */
+/* ── Providers: type switch (chat / decision) ── */
+.kind-switch {
+  display: inline-flex;
+  border: var(--line);
+  margin: 0 0 28px;
+  box-shadow: var(--shadow-hard-sm);
+}
+.kind-switch__btn {
+  font-family: var(--mono);
+  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
+  padding: 10px 22px 10px 16px;
+  background: var(--bone);
+  color: var(--char);
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  transition: background .12s, color .12s;
+}
+.kind-switch__btn + .kind-switch__btn { border-left: var(--line); }
+.kind-switch__label { font-size: 11px; font-weight: 700; letter-spacing: 0.18em; }
+.kind-switch__hint { font-size: 10px; color: var(--char-3); letter-spacing: 0.04em; }
+.kind-switch__btn:hover { background: var(--bone-2); }
+.kind-switch__btn.is-active { background: var(--bar-bg); color: var(--bar-fg); }
+.kind-switch__btn.is-active .kind-switch__label { color: var(--amber); }
+.kind-switch__btn.is-active .kind-switch__hint { color: var(--bar-dim); }
+.kind-switch__btn:focus-visible { outline: 2px solid var(--amber); outline-offset: -4px; }
+.kind-view[hidden] { display: none; }
+.kind-view > .dec-explainer:first-child { margin-top: 0; }
+
+/* ── Decision providers (DECISION type of the Providers tab, v0.16.0) ── */
 .dec-h {
   font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 0.2em;
   margin: 32px 0 14px; color: var(--char);

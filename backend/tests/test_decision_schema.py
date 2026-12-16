@@ -75,7 +75,7 @@ def test_controls_unknown_key_raises():
 
 
 def test_controls_error_message_is_spanish():
-    with pytest.raises(ValueError, match="Controles"):
+    with pytest.raises(ValueError, match="Invalid freeai controls"):
         parse_controls(None, {"fallback": "algo"})
 
 

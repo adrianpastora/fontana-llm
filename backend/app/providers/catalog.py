@@ -174,7 +174,7 @@ CATALOG: dict[str, CatalogProvider] = {
         ),
         weight=0.5,
         free_tier="$2 of credit once at sign-up; limits per key in the console.",
-        paid_note="incluye 2 $ de crédito al darse de alta",
+        paid_note="includes $2 of credit on signup",
     ),
     "perplexity": CatalogProvider(
         name="perplexity",

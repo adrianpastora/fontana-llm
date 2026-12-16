@@ -118,7 +118,7 @@ class MapsRepository:
         mv = (await self.latest(user_id, fp, ref, cand) if version is None
               else await self.get(user_id, fp, ref, cand, version))
         if mv is None:
-            raise GateNotMet(["no hay versiones del mapa"])
+            raise GateNotMet(["the map has no versions"])
         reasons = calibration.meets_gates(mv.metrics, settings)
         if reasons:
             raise GateNotMet(reasons)
@@ -177,13 +177,13 @@ async def run_refit(session: AsyncSession, job: jobs.Job) -> dict:
     qrepo, maps = QuestionsRepository(session), MapsRepository(session)
     fit = await qrepo.samples(u, fp, ref, cand, holdout=False)
     if not fit:
-        return {"skipped": "sin muestras"}
+        return {"skipped": "no samples"}
     holdout = await qrepo.samples(u, fp, ref, cand, holdout=True)
     q = (await session.execute(text(
         "SELECT type, cut_points FROM decision_questions WHERE user_id = :u AND fingerprint = :fp"),
         {"u": u, "fp": fp})).mappings().first()
     if q is None:
-        return {"skipped": "pregunta desconocida"}
+        return {"skipped": "unknown question"}
     cuts = q["cut_points"] if isinstance(q["cut_points"], list) else None
     knots = calibration.fit_question(q["type"], fit)
     m = calibration.metrics(q["type"], fit, holdout, knots, cuts)
@@ -199,7 +199,7 @@ async def run_refit(session: AsyncSession, job: jobs.Job) -> dict:
         new_ag = m.get("agreement")
         if not reasons and prev_ag is not None and new_ag is not None \
                 and (prev_ag - new_ag) >= settings.max_agreement_drop:
-            reasons = [f"la versión v{mv.version} empeora: coincidencia "
+            reasons = [f"version v{mv.version} is worse: agreement "
                        f"{_pct(prev_ag)} → {_pct(new_ag)}"]
         if reasons:
             await maps._set(u, fp, ref, cand, "suspended", appr.map_version,

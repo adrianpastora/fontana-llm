@@ -73,7 +73,7 @@ El campo `model` elige el principal de esa petición:
 | `openrouter/<route id>` (`openrouter/cloudflare/clef-flash`) | Ese modelo, fijado a la ruta de OpenRouter (de pago). Es la forma explícita de elegir OpenRouter desde `model`. |
 | `<provider>/<model>` (`cloudflare/clef`, `liquid/d1.3`) | Ese modelo, fijado a ese proveedor directo. |
 
-Cualquier otra cosa devuelve `400 modelo desconocido: ...`.
+Cualquier otra cosa devuelve `400 unknown model: ...`.
 
 Los tipos de pregunta admitidos son `noul` (una probabilidad), `choice` (una
 probabilidad por opción) y `score` (una probabilidad por nivel, de 1 a 10
@@ -96,7 +96,7 @@ Notas:
 - El catálogo declara `images=False` para todos los modelos de decisión, y las
   rutas que no admiten imágenes se descartan en una petición con `assets`. Hoy
   eso significa que todas las rutas descartan una petición así y acaba en un
-  503 cuyos `attempts` dicen "el modelo no admite imágenes".
+  503 cuyos `attempts` dicen "the model does not accept images".
 - Liquid: el catálogo no modela el crédito de 2 $ como un saldo. FreeAI trata
   las rutas de Liquid como gratuitas (así pueden entrar en las elecciones
   automáticas y en el muestreo en sombra) y no tiene forma de saber cuándo se
@@ -116,11 +116,11 @@ respuesta solo cambia `freeai.provider`. Cambiar la versión (`jev-1.13` por
 
 ### Cómo conseguir cada clave
 
-Todas se añaden en el panel, en **Decisiones > Proveedores** (las tarjetas abren
+Todas se añaden en el panel, en **Providers > DECISION > PROVIDERS** (las tarjetas abren
 un asistente guiado). El asistente guarda la clave y hace una llamada `noul`
 real y mínima para comprobar que funciona
 (`POST /api/decisions/providers/{name}/test`), e informa, por ejemplo, de
-"clave válida, modelo clef-flash responde".
+"key is valid, model clef-flash answers".
 
 **Cloudflare Workers AI (gratuito, sin tarjeta)**
 1. Regístrate en <https://dash.cloudflare.com/sign-up>.
@@ -176,7 +176,7 @@ La cadena es una lista ordenada de modelos canónicos, guardada por usuario en
 respaldos. Cada entrada puede restringir sus rutas con `providers` (por ejemplo,
 solo `["cloudflare"]`).
 
-Edítala en **Decisiones > Cadena** o con `PUT /api/decisions/settings`. FreeAI
+Edítala en **Providers > DECISION > CHAIN** o con `PUT /api/decisions/settings`. FreeAI
 valida que todos los modelos sean conocidos, que ninguno se repita y que cada
 uno tenga al menos una ruta con una clave que hayas configurado.
 
@@ -288,7 +288,7 @@ Para aprobar una equivalencia, la última versión debe cumplir todo lo siguient
 | `agreement` | 85 % o más | `approve_min_agreement` |
 
 Por debajo de eso, el botón de aprobar queda desactivado y el panel indica lo
-que falta ("faltan 38 muestras (162/200)"); la API devuelve `409` con
+que falta ("38 more samples needed (162/200)"); la API devuelve `409` con
 `reasons`.
 
 - Cada ajuste crea una versión nueva en `decision_maps`. Una aprobación
@@ -400,7 +400,7 @@ OpenRouter. Reglas:
     su coste se registraría como desconocido y el tope no podría verlo. El
     respaldo se omite con `"paid_unpriced"`.
   - Un elemento de un lote cuyo **principal** solo puede ejecutarse en una ruta
-    de pago se aplaza al primer día del mes siguiente ("tope de pago") mientras
+    de pago se aplaza al primer día del mes siguiente ("paid cap reached") mientras
     se alcance el tope, y se cierra como `dead` cuando el tope es `0` o la ruta
     no tiene precio.
 - Solo el tráfico de calibración está sujeto al tope. El tráfico real no.
@@ -432,13 +432,13 @@ para el tráfico real. Por defecto, la sombra usa como máximo `shadow_max_share
 (Neurons), nunca más de `shadow_daily_cap` (1.000) por proveedor y día, y nunca
 reserva cuando el proveedor está en cuarentena. Sin cuota, el trabajo se
 **aplaza** 15 minutos, no se pierde, y el intento no se gasta. Un trabajo nunca
-se aplaza más de 35 días desde que se creó: pasa a `dead` ("aplazado demasiado
-tiempo") y se elimina su carga.
+se aplaza más de 35 días desde que se creó: pasa a `dead` ("deferred too
+long") y se elimina su carga.
 
 Las llamadas de sombra y de lotes se registran en `usage_events` con
 `strategy = 'decision_shadow'`; el tráfico real, con `strategy = 'decision'`.
 
-**Lotes.** En **Decisiones > Sombra y lotes** puedes subir un archivo JSONL para
+**Lotes.** En **Providers > DECISION > SHADOW & BATCHES** puedes subir un archivo JSONL para
 calibrar bajo demanda (`POST /api/decisions/calibration/batches`): un
 `{"state": ..., "questions": {...}}` por línea, como máximo 1.000 líneas y 5 MB,
 UTF-8, sin líneas vacías, solo preguntas `noul`, `choice` y `score`, sin
@@ -484,37 +484,40 @@ Consulta [OPERATIONS.es.md](OPERATIONS.es.md#modelos-de-decisión).
 
 ## El panel
 
-La pestaña **Decisiones** tiene, de arriba abajo:
+Los proveedores de decisión están en la pestaña **Providers**. Un selector de
+tipo arriba (**CHAT** / **DECISION**) elige la vista; el navegador recuerda la
+elección. La vista **DECISION** tiene, de arriba abajo:
 
-1. Un texto corto, siempre visible, "¿Qué es esto?" con el ejemplo de Jev/Clef.
-2. **Proveedores**: tarjetas solo de proveedores de decisión, con la capa
+1. Un texto corto, siempre visible, "WHAT IS THIS?" con el ejemplo de Jev/Clef.
+2. **PROVIDERS**: tarjetas solo de proveedores de decisión, con la capa
    gratuita, la etiqueta de pago, la cuota de hoy (peticiones reales,
    peticiones en sombra y Neurons donde correspondan) y el asistente de claves.
-3. **Cadena**: lista ordenable; el primero lleva la marca "principal". Cambiar
+3. **CHAIN**: lista ordenable; el primero lleva la marca "primary". Cambiar
    el principal pide confirmación e indica cuántas aprobaciones se pierden.
-4. **Preguntas**: una fila por huella (hash corto, último id, perfil, número de
-   peticiones, tipo) y, para cada respaldo, su estado: `sin datos`,
-   `calibrando` (n/200), `listo` (listo para aprobar), `aprobado vN` o
-   `suspendido`, con las métricas.
+4. **QUESTIONS**: una fila por huella (hash corto, último id, perfil, número de
+   peticiones, tipo) y, para cada respaldo, su estado: `no data`,
+   `calibrating` (n/mínimo), `ready to approve`, `approved vN`, `suspended`
+   o `revoked`, con las métricas.
 5. **Detalle del par**: la curva de calibración (x = respaldo, y = principal,
    puntos de muestra y curva ajustada), las métricas por versión, los botones
    de aprobar, suspender y revocar (aprobar queda desactivado indicando los
    requisitos que faltan) y los puntos de corte de la pregunta.
-6. **Sombra y lotes**: los ajustes de la sombra, la subida de lotes JSONL con
-   su progreso y la lista de trabajos atascados y `dead`.
+6. **SHADOW & BATCHES**: los ajustes de la sombra y la subida de lotes JSONL
+   con su progreso, seguidos de **STUCK JOBS** (trabajos atascados y `dead`).
 
-Los textos del panel y los mensajes de error de la API están en español; los
-identificadores, en inglés.
+El panel y los mensajes de error de la API están en inglés. Los valores de
+estado de un par que devuelve la API (`sin_datos`, `calibrando`, …) son
+identificadores y conservan su nombre.
 
 ## Resolución de problemas
 
 | Síntoma | Causa / solución |
 |---|---|
-| `400 modelo desconocido` | `model` no es un alias, un id canónico, un id de ruta ni `<provider>/<model>`. `GET /typesafe/v1/models` lista lo que puedes usar. |
-| `503 ningún proveedor de decisión pudo contestar` | Mira `detail.attempts`: cada entrada indica el proveedor, el modelo, el tipo de error y por qué se omitió (sin cuota, presupuesto, capacidad). |
+| `400 unknown model` | `model` no es un alias, un id canónico, un id de ruta ni `<provider>/<model>`. `GET /typesafe/v1/models` lista lo que puedes usar. |
+| `503 no decision provider could answer` | Mira `detail.attempts`: cada entrada indica el proveedor, el modelo, el tipo de error y por qué se omitió (sin cuota, presupuesto, capacidad). |
 | `503` con `attempts` vacío nada más empezar | No hay nada en la cadena y el valor por defecto no tiene un modelo gratuito con clave: añade una clave o elige un modelo en la cadena. |
 | Un respaldo nunca responde | Comprueba el estado de la pregunta en el panel: necesita un mapa aprobado para **todas** las preguntas de la petición, sobre el mismo principal. |
 | Una aprobación pasó a `suspendido` | Una versión nueva dejó de cumplir los requisitos o `agreement` cayó 3 puntos o más. El motivo figura en el par. |
-| Las muestras de sombra no crecen | El principal debe ser el que responde; revisa los trabajos por aplazamientos "sin cuota de sombra" o "tope de pago", un resultado con `skipped` `paid_cap` / `paid_unpriced`, y que haya un worker en marcha. |
-| `422 cadena de decisión mal formada en los ajustes` | La cadena guardada se editó a mano y no es una lista de `{model, providers}`. Guarda una cadena válida en el panel (`PUT /api/decisions/settings`). |
+| Las muestras de sombra no crecen | El principal debe ser el que responde; revisa los trabajos por aplazamientos "no shadow quota" o "paid cap reached", un resultado con `skipped` `paid_cap` / `paid_unpriced`, y que haya un worker en marcha. |
+| `422 malformed decision chain in settings` | La cadena guardada se editó a mano y no es una lista de `{model, providers}`. Guarda una cadena válida en el panel (`PUT /api/decisions/settings`). |
 | Trabajos atascados en `dead` | Consulta [OPERATIONS.es.md](OPERATIONS.es.md#trabajos-muertos). |

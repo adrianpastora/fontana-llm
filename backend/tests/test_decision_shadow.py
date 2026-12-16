@@ -266,7 +266,7 @@ async def test_defer_past_max_age_goes_dead(session, user_id, fake_decision_regi
     assert result.get("dead") is True
     row = await _job_row(session, job_id)
     assert row["status"] == "dead" and row["payload"] is None
-    assert "aplazado demasiado tiempo" in row["last_error"]
+    assert "deferred too long" in row["last_error"]
 
 
 async def test_removed_candidate_finishes_done(session, user_id, fake_decision_registry, http):
@@ -514,7 +514,7 @@ async def test_batch_paid_only_principal_cap_zero_goes_dead(session, user_id, fa
     _, result = await _run_batch(session, http)
     assert result["dead"] is True and fake_decision_registry.calls == []
     row = await _job_row(session, job_id)
-    assert row["status"] == "dead" and row["payload"] is None and row["last_error"] == "tope de pago"
+    assert row["status"] == "dead" and row["payload"] is None and row["last_error"] == "paid cap reached"
     failed = (await session.execute(text(
         "SELECT failed FROM decision_batches WHERE id=:b"), {"b": bid})).scalar_one()
     assert failed == 1
@@ -537,7 +537,7 @@ async def test_batch_paid_principal_cap_reached_defers_to_next_month(
     row = await _job_row(session, job_id)
     now = dt.datetime.now(dt.timezone.utc)
     nxt = dt.datetime(now.year + (now.month == 12), now.month % 12 + 1, 1, tzinfo=dt.timezone.utc)
-    assert row["status"] == "queued" and row["run_after"] == nxt and row["last_error"] == "tope de pago"
+    assert row["status"] == "queued" and row["run_after"] == nxt and row["last_error"] == "paid cap reached"
     assert fake_decision_registry.calls == []
 
 

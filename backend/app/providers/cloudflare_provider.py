@@ -15,9 +15,9 @@ class CloudflareDecisionProvider(DecisionMixin, BaseProvider):
     def _decision_url(self, model: str) -> str:
         account = (self.extra or {}).get("account_id")
         if not account:
-            raise ProviderError(self.name, "falta account_id", kind=ErrorKind.AUTH)
+            raise ProviderError(self.name, "missing account_id", kind=ErrorKind.AUTH)
         if not isinstance(account, str) or not _ACCOUNT_ID.fullmatch(account):  # it goes into the URL path
-            raise ProviderError(self.name, "account_id no válido (32 caracteres hex en minúscula)",
+            raise ProviderError(self.name, "invalid account_id (32 lowercase hex characters)",
                                 kind=ErrorKind.AUTH)
         return self.URL.format(account_id=account, model=model)
 

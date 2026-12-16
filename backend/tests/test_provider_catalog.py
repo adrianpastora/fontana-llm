@@ -229,7 +229,7 @@ def test_cloudflare_budget_and_specs():
 def test_liquid_max_questions():
     liquid = CATALOG["liquid"]
     assert liquid.models[0].decision.max_questions == 128
-    assert not liquid.paid and "2 $" in liquid.paid_note
+    assert not liquid.paid and "$2" in liquid.paid_note
 
 
 def test_canonical_routes():

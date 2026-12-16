@@ -173,7 +173,7 @@ async def defer(session: AsyncSession, job_id: int, until: dt.datetime, reason: 
            "age": MAX_DEFER_AGE.total_seconds()})
     if res.rowcount > 0:
         return True
-    await kill(session, job_id, f"{reason} (aplazado demasiado tiempo)", worker_id=worker_id)
+    await kill(session, job_id, f"{reason} (deferred too long)", worker_id=worker_id)
     return False
 
 

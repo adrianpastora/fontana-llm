@@ -70,10 +70,10 @@ async def _process(sessionmaker, job: jobs.Job, client: httpx.AsyncClient, worke
             # A claimed batch waits its turn: renew the lease before starting, and
             # abandon the job if it was lost (another worker may own it now).
             if not await jobs.extend_lease(session, job.id, worker_id):
-                raise shadow.LeaseLost(f"lease perdido en el trabajo {job.id}")
+                raise shadow.LeaseLost(f"lease lost on job {job.id}")
             await session.commit()
             if handler is None:
-                raise ValueError(f"tipo de trabajo desconocido: {job.kind}")
+                raise ValueError(f"unknown job kind: {job.kind}")
             result = await handler(session, job, client=client, worker_id=worker_id)
             r = result or {}
             # A deferral already requeued the job; a dead result already closed it.
@@ -103,7 +103,7 @@ async def _release(sessionmaker, pending: list[jobs.Job], worker_id: str) -> Non
         async with sessionmaker() as session:
             for job in pending:
                 await jobs.defer(session, job.id, dt.datetime.now(dt.timezone.utc),
-                                 "worker detenido", worker_id=worker_id)
+                                 "worker stopped", worker_id=worker_id)
             await session.commit()
     except asyncio.CancelledError:
         raise

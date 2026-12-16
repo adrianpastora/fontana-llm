@@ -63,7 +63,7 @@ async def test_refit_creates_versions(session, regular_user):
 
 async def test_refit_without_samples_is_skipped(session, regular_user):
     await _question(session, regular_user.id)
-    assert await run_refit(session, _job(regular_user.id)) == {"skipped": "sin muestras"}
+    assert await run_refit(session, _job(regular_user.id)) == {"skipped": "no samples"}
     assert await MapsRepository(session).latest(regular_user.id, FP, REF, CAND) is None
 
 
@@ -72,7 +72,7 @@ async def test_approve_blocked_by_gates(session, regular_user):
     await repo.create(regular_user.id, FP, REF, CAND, {}, {**GOOD, "n": 50}, 50)
     with pytest.raises(GateNotMet) as e:
         await repo.approve(regular_user.id, FP, REF, CAND, None, "ana", DecisionSettings())
-    assert any("faltan 150 muestras" in r for r in e.value.reasons)
+    assert any("150 more samples needed" in r for r in e.value.reasons)
     assert await repo.approval(regular_user.id, FP, REF, CAND) is None
 
 
@@ -80,7 +80,7 @@ async def test_approve_without_versions(session, regular_user):
     with pytest.raises(GateNotMet) as e:
         await MapsRepository(session).approve(
             regular_user.id, FP, REF, CAND, None, "ana", DecisionSettings())
-    assert e.value.reasons == ["no hay versiones del mapa"]
+    assert e.value.reasons == ["the map has no versions"]
 
 
 async def test_approve_ok_then_active_map(session, regular_user):
@@ -113,7 +113,7 @@ async def test_worse_version_suspends(session, regular_user, monkeypatch):
     repo = MapsRepository(session)
     a = await repo.approval(regular_user.id, FP, REF, CAND)
     assert res["suspended"] and a.state == "suspended"
-    assert a.reason == "la versión v2 empeora: coincidencia 90 % → 86 %"
+    assert a.reason == "version v2 is worse: agreement 90 % → 86 %"
     assert await repo.active_map(regular_user.id, FP, REF, CAND) is None
 
 
@@ -138,7 +138,7 @@ async def test_fails_gates_suspends(session, regular_user, monkeypatch):
     repo = MapsRepository(session)
     a = await repo.approval(regular_user.id, FP, REF, CAND)
     assert a.state == "suspended" and a.map_version == 1
-    assert "faltan 80 muestras" in a.reason
+    assert "80 more samples needed" in a.reason
     assert await repo.active_map(regular_user.id, FP, REF, CAND) is None
 
 

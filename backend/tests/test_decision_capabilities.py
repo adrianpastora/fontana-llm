@@ -15,7 +15,7 @@ def _req(n=1, qtype="noul", assets=None):
 
 def test_supports_max_questions():
     req = _req(65)
-    assert supports("cloudflare", "clef-flash", req) == (False, "máximo 64 preguntas")
+    assert supports("cloudflare", "clef-flash", req) == (False, "at most 64 questions")
     assert supports("liquid", "d1.2", req) == (True, None)
 
 

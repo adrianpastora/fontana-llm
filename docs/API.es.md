@@ -1052,7 +1052,7 @@ Lista los modelos canónicos para los que el usuario tiene una ruta con clave ut
 ## Administración: decisiones (`/api/decisions/*`)
 
 **Autenticación:** inicio de sesión del panel (JWT). Todo está limitado al usuario con sesión iniciada. Estos
-son los endpoints que hay detrás de la pestaña **Decisiones**. Los mensajes de error están en español.
+son los endpoints que hay detrás del tipo **DECISION** de la pestaña **Providers**. Los mensajes de error están en inglés.
 `{fp}` es la huella de una pregunta (`q_<sha256>`), `{candidate}` el id canónico de un
 modelo de respaldo. Los endpoints de pares se miden contra el modelo principal actual del usuario
 y devuelven `404` si no hay modelo principal.
@@ -1066,7 +1066,7 @@ consume la cuota del proveedor y se registra en `usage_events` con
 muestreo en sombra (shadow). Un fallo del proveedor **no** es un error HTTP:
 
 ```json
-{"ok": true, "model": "clef-flash", "latency_ms": 640, "message": "clave válida, modelo clef-flash responde"}
+{"ok": true, "model": "clef-flash", "latency_ms": 640, "message": "key is valid, model clef-flash answers"}
 {"ok": false, "error_kind": "auth", "message": "..."}
 ```
 
@@ -1115,8 +1115,8 @@ valor escalar anterior (`shadow_rate`, `shadow_target`, `shadow_maintenance_rate
 - `422`: campo desconocido.
 
 Si la cadena guardada está mal formada (editada a mano en la base de datos), `GET`
-`/settings` y la pasarela responden `422 cadena de decisión mal formada en los
-ajustes`; un `PUT` con una `chain` válida la sobrescribe.
+`/settings` y la pasarela responden `422 malformed decision chain in
+settings`; un `PUT` con una `chain` válida la sobrescribe.
 
 ### `GET /api/decisions/questions`
 
@@ -1238,7 +1238,7 @@ Si estás integrando una interfaz distinta, el conjunto de endpoints que necesit
 - **Pestaña de clientes:** `GET/POST/DELETE /api/clients`
 - **Pestaña de analítica:** `GET /api/analytics?window_seconds=X&bucket_count=Y`
 - **Playground:** `POST /v1/chat/completions` con o sin `stream`
-- **Pestaña Decisiones:** `GET/PUT /api/decisions/settings`, `GET /api/decisions/questions`, los endpoints de pares, los lotes de calibración y los trabajos (consulta [Administración: decisiones](#administración-decisiones-apidecisions))
+- **Pestaña Providers, tipo DECISION:** `GET/PUT /api/decisions/settings`, `GET /api/decisions/questions`, los endpoints de pares, los lotes de calibración y los trabajos (consulta [Administración: decisiones](#administración-decisiones-apidecisions))
 
 La documentación interactiva de FastAPI en `/docs` es la especificación de referencia: este
 documento cubre las superficies que es más probable que use un cliente de terceros.

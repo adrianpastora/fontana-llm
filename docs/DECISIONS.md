@@ -71,7 +71,7 @@ The `model` field picks the principal for that request:
 | `openrouter/<route id>` (`openrouter/cloudflare/clef-flash`) | That model, pinned to the (paid) OpenRouter route. This is the explicit way to choose OpenRouter from `model`. |
 | `<provider>/<model>` (`cloudflare/clef`, `liquid/d1.3`) | That model, pinned to that direct provider. |
 
-Anything else is a `400 modelo desconocido: ...`.
+Anything else is a `400 unknown model: ...`.
 
 Supported question types are `noul` (one probability), `choice` (one
 probability per option) and `score` (one probability per level, 1 to 10
@@ -95,7 +95,7 @@ Notes:
 - The catalog declares `images=False` for every decision model, and routes
   that do not support images are skipped for a request with `assets`. Today
   that means such a request is skipped by every route and ends in a 503 whose
-  `attempts` say "el modelo no admite imágenes".
+  `attempts` say "the model does not accept images".
 - Liquid: the catalog does not model the $2 credit as a balance. FreeAI treats
   Liquid routes as free (so they can enter automatic choices and shadow
   sampling) and has no way to know when the credit is gone: when it is, calls
@@ -114,10 +114,10 @@ version (`jev-1.13` to `jev-1.14`) *is* a different model.
 
 ### Getting each key
 
-All of them are added in the panel under **Decisiones > Proveedores** (the
+All of them are added in the panel under **Providers > DECISION > PROVIDERS** (the
 cards open a guided wizard). The wizard saves the key and makes one real,
 minimal `noul` call to prove it works (`POST /api/decisions/providers/{name}/test`),
-reporting for example "clave válida, modelo clef-flash responde".
+reporting for example "key is valid, model clef-flash answers".
 
 **Cloudflare Workers AI (free, no card)**
 1. Sign up at <https://dash.cloudflare.com/sign-up>.
@@ -171,7 +171,7 @@ The chain is an ordered list of canonical models, stored per user in
 Each entry may restrict its routes with `providers` (for example only
 `["cloudflare"]`).
 
-Edit it in **Decisiones > Cadena** or with `PUT /api/decisions/settings`.
+Edit it in **Providers > DECISION > CHAIN** or with `PUT /api/decisions/settings`.
 FreeAI validates that every model is known, that no model is repeated and that
 each has at least one route with a key you configured.
 
@@ -274,7 +274,7 @@ To approve an equivalence the latest version must have all of:
 | `agreement` | 85 % or more | `approve_min_agreement` |
 
 Below that, the approve button is disabled and the panel says what is missing
-("faltan 38 muestras (162/200)"); the API returns `409` with `reasons`.
+("38 more samples needed (162/200)"); the API returns `409` with `reasons`.
 
 - Each fit creates a new version in `decision_maps`. An approval belongs to the
   pair (fingerprint, principal, backup) and is tied to the approved version.
@@ -379,7 +379,7 @@ Rules:
     would be recorded as unknown and the cap could not see it. The backup is
     skipped with `"paid_unpriced"`.
   - A batch item whose **principal** can only run on a paid route is deferred
-    to the first day of the next month ("tope de pago") while the cap is
+    to the first day of the next month ("paid cap reached") while the cap is
     reached, and closed as `dead` when the cap is `0` or the route has no price.
 - Only calibration traffic is subject to the cap. Real traffic is not.
 
@@ -407,13 +407,13 @@ is left of the daily requests (RPD) or of the daily budget (Neurons), never
 more than `shadow_daily_cap` (1,000) per provider and day, and never reserves
 when the provider is in quarantine. With no quota, the job is **deferred** 15
 minutes, not lost, and the attempt is not spent. A job is never deferred past
-35 days after it was created: it goes `dead` instead ("aplazado demasiado
-tiempo"), and its payload is deleted.
+35 days after it was created: it goes `dead` instead ("deferred too
+long"), and its payload is deleted.
 
 Shadow and batch calls are recorded in `usage_events` with
 `strategy = 'decision_shadow'`; real traffic with `strategy = 'decision'`.
 
-**Batches.** In **Decisiones > Sombra y lotes** you can upload a JSONL file for
+**Batches.** In **Providers > DECISION > SHADOW & BATCHES** you can upload a JSONL file for
 on-demand calibration (`POST /api/decisions/calibration/batches`): one
 `{"state": ..., "questions": {...}}` per line, at most 1,000 lines and 5 MB, UTF-8, no
 empty lines, only `noul`, `choice` and `score` questions, no `assets`. A bad
@@ -458,37 +458,40 @@ hand back any job they had claimed without spending an attempt. See
 
 ## The panel
 
-The **Decisiones** tab has, top to bottom:
+Decision providers live in the **Providers** tab. A type switch at the top
+(**CHAT** / **DECISION**) picks the view; the choice is remembered in the
+browser. The **DECISION** view has, top to bottom:
 
-1. A short, always visible "¿Qué es esto?" text with the Jev/Clef example.
-2. **Proveedores**: cards for decision providers only, with the free tier, the
+1. A short, always visible "WHAT IS THIS?" text with the Jev/Clef example.
+2. **PROVIDERS**: cards for decision providers only, with the free tier, the
    paid tag, today's quota (real requests, shadow requests, and Neurons where
    they apply) and the key wizard.
-3. **Cadena**: sortable list; the first one is marked "principal". Changing
-   the principal asks for confirmation and says how many approvals are lost.
-4. **Preguntas**: one row per fingerprint (short hash, last id, profile,
-   request count, type) and, for each backup, its status: `sin datos`,
-   `calibrando` (n/200), `listo` (ready to approve), `aprobado vN` or
-   `suspendido`, with the metrics.
-5. **Pair detail**: the calibration curve (x = backup, y = principal, sample
+3. **CHAIN**: sortable list; the first one is marked "primary". Changing
+   the primary asks for confirmation and says how many approvals are lost.
+4. **QUESTIONS**: one row per fingerprint (short hash, last id, profile,
+   request count, type) and, for each backup, its status: `no data`,
+   `calibrating` (n/minimum), `ready to approve`, `approved vN`, `suspended`
+   or `revoked`, with the metrics.
+5. **Pair detail**: the calibration curve (x = backup, y = primary, sample
    points and the fitted curve), metrics per version, approve, suspend and
    revoke buttons (approve disabled with the missing requirements) and the
    question's cut points.
-6. **Sombra y lotes**: the shadow settings, the JSONL batch upload with
-   progress, and the list of stuck and `dead` jobs.
+6. **SHADOW & BATCHES**: the shadow settings and the JSONL batch upload with
+   progress, followed by **STUCK JOBS** (stuck and `dead` jobs).
 
-Texts in the panel and error messages of the API are in Spanish; identifiers
-are in English.
+The panel and the API error messages are in English. The pair status values
+the API returns (`sin_datos`, `calibrando`, …) are identifiers and keep their
+names.
 
 ## Troubleshooting
 
 | Symptom | Cause / fix |
 |---|---|
-| `400 modelo desconocido` | `model` is not an alias, a canonical id, a route id or `<provider>/<model>`. `GET /typesafe/v1/models` lists what you can use. |
-| `503 ningún proveedor de decisión pudo contestar` | Look at `detail.attempts`: each entry has the provider, the model, the error kind and why it was skipped (no quota, budget, capability). |
+| `400 unknown model` | `model` is not an alias, a canonical id, a route id or `<provider>/<model>`. `GET /typesafe/v1/models` lists what you can use. |
+| `503 no decision provider could answer` | Look at `detail.attempts`: each entry has the provider, the model, the error kind and why it was skipped (no quota, budget, capability). |
 | `503` with empty `attempts` right at the start | Nothing in the chain, and the default has no keyed free model: add a key or choose a model in the chain. |
 | A backup never answers | Check the question's status in the panel: it needs an approved map for **every** question of the request, on the same principal. |
 | Approval turned `suspendido` | A new version no longer met the requirements or `agreement` fell 3 points or more. The reason is on the pair. |
-| Shadow samples do not grow | The principal must be the one answering; check jobs for "sin cuota de sombra" or "tope de pago" deferrals, a result with `skipped` `paid_cap` / `paid_unpriced`, and that a worker is running. |
-| `422 cadena de decisión mal formada en los ajustes` | The stored chain was edited by hand and is not a list of `{model, providers}`. Save a valid chain in the panel (`PUT /api/decisions/settings`). |
+| Shadow samples do not grow | The principal must be the one answering; check jobs for "no shadow quota" or "paid cap reached" deferrals, a result with `skipped` `paid_cap` / `paid_unpriced`, and that a worker is running. |
+| `422 malformed decision chain in settings` | The stored chain was edited by hand and is not a list of `{model, providers}`. Save a valid chain in the panel (`PUT /api/decisions/settings`). |
 | Jobs stuck in `dead` | See [OPERATIONS.md](OPERATIONS.md#dead-jobs). |
