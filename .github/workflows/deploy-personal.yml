@@ -2,7 +2,7 @@ name: Deploy FREEAI (maintainer-personal SSH+Docker)
 
 # ── MAINTAINER-PERSONAL WORKFLOW ─────────────────────────────────────────────
 # This workflow is specific to the maintainer's own VPS deploy. If you forked
-# or cloned FreeAI for your own self-host you almost certainly don't want this
+# or cloned Fontana for your own self-host you almost certainly don't want this
 # — just run `docker compose up -d --build` on your server, or use the
 # docker-compose.prod.yml overlay with Caddy described in README.md
 # (§ Self-host in production). You can safely delete this file from your fork.

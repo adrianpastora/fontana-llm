@@ -54,7 +54,7 @@ async def test_provider(
     principal = router_core.ChainEntry(catalog.canonical_model(name, default.id), [name])
     req = DecisionRequest.model_validate({
         "model": principal.model,
-        "state": "FreeAI test",
+        "state": "Fontana test",
         "questions": {"q": {"type": "noul", "instructions": "Is this a test?"}},
     })
 

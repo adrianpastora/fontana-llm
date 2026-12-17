@@ -1,4 +1,4 @@
-# Caddy config for FreeAI in production.
+# Caddy config for Fontana in production.
 #
 # Caddy auto-fetches and renews a Let's Encrypt certificate for the domain
 # in ${FREEAI_DOMAIN}. Make sure ports 80 and 443 are reachable from the

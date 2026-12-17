@@ -44,7 +44,7 @@ async def test_provider_test_ok(client, seeded_session, regular_user, fake_decis
     assert isinstance(j["latency_ms"], int)
     assert j["message"] == "key is valid, model jev-1.14 answers"
     call = fake_decision_registry.calls_to("typesafe")[0]
-    assert call.req.state == "FreeAI test"
+    assert call.req.state == "Fontana test"
     assert [q.type for q in call.req.questions.values()] == ["noul"]
 
 

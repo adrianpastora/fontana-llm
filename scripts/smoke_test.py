@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""End-to-end smoke test against a running FreeAI, with real providers.
+"""End-to-end smoke test against a running Fontana, with real providers.
 
     python scripts/smoke_test.py --url https://freeai.example.dev --key fai_...
     FREEAI_URL=... FREEAI_KEY=... python scripts/smoke_test.py --providers groq,gemini
@@ -8,7 +8,7 @@ Uses a client API key (create one in the panel under *Clients*). It runs the
 OpenAI surface (chat, streaming, Responses, previous_response_id, tool
 calling, model aliasing), then asks each provider directly via
 ``preferred_provider`` for both plain chat and a tool call. If a provider
-doesn't answer, FreeAI falls back to another, and the report shows a WARN
+doesn't answer, Fontana falls back to another, and the report shows a WARN
 naming the provider that actually served the request. That usually means
 the requested provider's key, quota or catalog models need attention.
 
@@ -195,7 +195,7 @@ def main() -> int:
     base = args.url.rstrip("/")
     headers = {"Authorization": f"Bearer {args.key}"}
     with httpx.Client(base_url=base, headers=headers, timeout=120) as c:
-        print(f"FreeAI smoke test - {base}")
+        print(f"Fontana smoke test - {base}")
         print("\ncore")
         check(c, "health", t_health)
         check(c, "GET /v1/models", t_models)

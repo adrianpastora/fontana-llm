@@ -183,7 +183,7 @@
   "time": {"from": "now-3h", "to": "now"},
   "timepicker": {},
   "timezone": "browser",
-  "title": "FreeAI — Overview",
+  "title": "Fontana — Overview",
   "uid": "freeai-overview",
   "version": 1,
   "weekStart": ""

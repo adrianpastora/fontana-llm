@@ -6,7 +6,7 @@ Used for:
 
 It is NOT a hard validation — if the user enters a model that isn't in the list
 we still accept it and let the provider say yes/no at request time. That way
-FreeAI never blocks a brand-new model just because we haven't updated this list.
+Fontana never blocks a brand-new model just because we haven't updated this list.
 
 Edit the catalog (app/providers/catalog.py), not this file.
 """

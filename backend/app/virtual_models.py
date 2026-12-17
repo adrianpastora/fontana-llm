@@ -29,7 +29,7 @@ VIRTUAL_MODELS: list[VirtualModel] = [
     VirtualModel(
         id="freeai-auto",
         strategy="auto",
-        description="Automatic — FreeAI picks the best provider and model for your prompt.",
+        description="Automatic — Fontana picks the best provider and model for your prompt.",
     ),
     VirtualModel(
         id="freeai-fast",
@@ -74,7 +74,7 @@ DEFAULT_VIRTUAL_MODEL = VIRTUAL_MODELS[0].id
 
 
 def is_virtual_model(model: Optional[str]) -> bool:
-    """Return True if *model* is a FreeAI virtual model name."""
+    """Return True if *model* is a Fontana virtual model name."""
     return model is not None and model in VIRTUAL_MODEL_MAP
 
 

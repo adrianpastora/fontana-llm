@@ -13,7 +13,7 @@ class OpenRouterProvider(DecisionMixin, OpenAICompatibleProvider):
     def _extra_headers(self) -> dict[str, str]:
         return {
             "HTTP-Referer": "https://freeai.local",
-            "X-Title": "FreeAI Orchestrator",
+            "X-Title": "Fontana Orchestrator",
         }
 
     def _decision_url(self, model: str) -> str:

@@ -1,6 +1,6 @@
 """TypeSafe System One compatible gateway: ``/typesafe/v1/*``.
 
-Same wire format as api.typesafe.ai so the official SDK works against FreeAI
+Same wire format as api.typesafe.ai so the official SDK works against Fontana
 with only ``base_url`` changed. Errors are always ``{"detail": ...}``.
 """
 from __future__ import annotations
@@ -118,7 +118,7 @@ async def list_models(
         if router_core.candidate_routes(router_core.ChainEntry(canon), keyed)
     ]
     models += [
-        {"name": "freeai", "description": "Principal model configured in FreeAI.",
+        {"name": "freeai", "description": "Principal model configured in Fontana.",
          "release_date": _RELEASE_DATE},
         {"name": "freeai-decide", "description": "Alias of freeai.", "release_date": _RELEASE_DATE},
     ]

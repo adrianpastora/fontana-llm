@@ -2,7 +2,7 @@
 """Ensure repo-root ``.env`` has a strong random ``POSTGRES_PASSWORD``.
 
 Docker Compose needs this variable **before** Postgres starts, so it cannot be
-generated from the FreeAI app lifespan. Run once (or any time the password is
+generated from the Fontana app lifespan. Run once (or any time the password is
 still a placeholder) before ``docker compose up``:
 
     python scripts/ensure_dotenv.py
@@ -56,7 +56,7 @@ def _ensure_dotenv_file_exists() -> None:
         print(f"Created {DOTENV} from {EXAMPLE}", file=sys.stderr)
     else:
         DOTENV.write_text(
-            "# FreeAI local environment — see backend/.env.example\n",
+            "# Fontana local environment — see backend/.env.example\n",
             encoding="utf-8",
         )
         print(f"Created minimal {DOTENV} (no {EXAMPLE} found)", file=sys.stderr)

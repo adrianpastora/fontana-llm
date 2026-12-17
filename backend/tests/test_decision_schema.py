@@ -1,4 +1,4 @@
-"""TypeSafe wire format: schema models and FreeAI controls (no DB needed)."""
+"""TypeSafe wire format: schema models and Fontana controls (no DB needed)."""
 import json
 from pathlib import Path
 

@@ -1,4 +1,4 @@
-"""TypeSafe System One wire format plus the FreeAI control block.
+"""TypeSafe System One wire format plus the Fontana control block.
 
 The shapes mirror the saved OpenAPI
 (``tests/fixtures/typesafe/openapi-2026-12-14.json``). Only ``noul``,

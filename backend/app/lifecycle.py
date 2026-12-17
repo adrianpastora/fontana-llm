@@ -121,7 +121,7 @@ async def lifespan(app: FastAPI):
             print(
                 "\n"
                 "============================================================\n"
-                "  FreeAI encryption master key (paste in the web UI once):\n"
+                "  Fontana encryption master key (paste in the web UI once):\n"
                 f"    {mk_plain}\n"
                 "  FREEAI_REQUIRE_BOOTSTRAP_HEADER is set — paste this key,\n"
                 "  the bootstrap token, and admin credentials in the FIRST\n"
@@ -142,7 +142,7 @@ async def lifespan(app: FastAPI):
                     print(
                         "\n"
                         "============================================================\n"
-                        "  FreeAI master key still awaiting UI confirmation — paste:\n"
+                        "  Fontana master key still awaiting UI confirmation — paste:\n"
                         f"    {pk}\n"
                         "  (Server was restarted before you confirmed the key.)\n"
                         "============================================================\n",
@@ -162,7 +162,7 @@ async def lifespan(app: FastAPI):
             print(
                 "\n"
                 "============================================================\n"
-                "  FreeAI bootstrap token (one-time, do not share):\n"
+                "  Fontana bootstrap token (one-time, do not share):\n"
                 f"    {token_to_print}\n"
                 "  Paste it in the setup form's X-Bootstrap-Token field when\n"
                 "  creating the first admin (or send the header on POST\n"

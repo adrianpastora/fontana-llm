@@ -35,7 +35,7 @@ _QUOTA_HINTS = ("ratelimit", "rate-limit", "quota", "remaining", "retry-after", 
 def _build_request(model: str) -> DecisionRequest:
     return DecisionRequest.model_validate({
         "model": model,
-        "state": "FreeAI check",
+        "state": "Fontana check",
         "questions": {"q": {"type": "noul", "instructions": "Is this a check?"}},
     })
 

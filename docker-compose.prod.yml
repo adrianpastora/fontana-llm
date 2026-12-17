@@ -1,4 +1,4 @@
-# Production overlay — adds Caddy in front of FreeAI for automatic HTTPS.
+# Production overlay — adds Caddy in front of Fontana for automatic HTTPS.
 #
 # Usage:
 #   1. Set FREEAI_DOMAIN in .env (e.g. FREEAI_DOMAIN=chat.example.com)

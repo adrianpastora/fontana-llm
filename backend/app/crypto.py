@@ -257,7 +257,7 @@ def try_append_master_key_to_dotenv(master_key: str) -> None:
                 ):
                     continue
                 append = (
-                    f"\n# Added by FreeAI after master-key confirmation (do not commit real keys).\n"
+                    f"\n# Added by Fontana after master-key confirmation (do not commit real keys).\n"
                     f"{line_key}{master_key}\n"
                 )
                 with env_path.open("a", encoding="utf-8") as f:
@@ -265,7 +265,7 @@ def try_append_master_key_to_dotenv(master_key: str) -> None:
                 log.info("master_key_appended_to_dotenv", path=str(env_path))
             elif compose.is_file():
                 body = (
-                    "# Created by FreeAI after master-key confirmation.\n"
+                    "# Created by Fontana after master-key confirmation.\n"
                     "# Add POSTGRES_PASSWORD and other variables (see backend/.env.example).\n"
                     f"{line_key}{master_key}\n"
                 )

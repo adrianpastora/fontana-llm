@@ -26,11 +26,11 @@ jobs:
             if curl -fsS --max-time 20 "$BASE/api/health" | grep -q '"ok"' \
                && curl -fsS --max-time 20 -o /dev/null "$BASE/v1/models"; then
               version=$(curl -fsS --max-time 20 "$BASE/openapi.json" | python3 -c 'import sys,json;print(json.load(sys.stdin)["info"]["version"])' || echo "?")
-              echo "FreeAI up, version $version" >> "$GITHUB_STEP_SUMMARY"
+              echo "Fontana up, version $version" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             echo "attempt $attempt failed, retrying in 30s"
             sleep 30
           done
-          echo "::error::FreeAI at $BASE is not responding (3 attempts)"
+          echo "::error::Fontana at $BASE is not responding (3 attempts)"
           exit 1

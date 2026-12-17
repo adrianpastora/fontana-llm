@@ -6,7 +6,7 @@ from prometheus_client import CONTENT_TYPE_LATEST, Counter, Gauge, Histogram, ge
 # HTTP-level
 http_requests_total = Counter(
     "freeai_http_requests_total",
-    "HTTP requests received by FreeAI",
+    "HTTP requests received by Fontana",
     ["method", "path", "status"],
 )
 http_request_duration_seconds = Histogram(

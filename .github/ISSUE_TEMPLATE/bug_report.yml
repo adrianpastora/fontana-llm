@@ -1,5 +1,5 @@
 name: Bug report
-description: Something is misbehaving in FreeAI — routing, fallback, auth, UI, etc.
+description: Something is misbehaving in Fontana — routing, fallback, auth, UI, etc.
 title: "[bug] "
 labels: ["bug"]
 body:

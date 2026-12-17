@@ -1,4 +1,4 @@
-"""FreeAI FastAPI entrypoint.
+"""Fontana FastAPI entrypoint.
 
 Wiring only: middlewares + router mounting + static file serving. The
 endpoint groups live in ``app.routers``; provider selection lives in
@@ -48,7 +48,7 @@ log = get_logger("freeai")
 
 
 app = FastAPI(
-    title="FreeAI Orchestrator",
+    title="Fontana Orchestrator",
     description="Unified API that orchestrates multiple free AI provider tiers.",
     version="0.16.2",
     lifespan=lifespan,
@@ -206,7 +206,7 @@ async def v1_not_implemented(path: str):
     """Unknown OpenAI-style route. Without this, the static mount below
     answers POSTs with a bare 405 that tells clients nothing."""
     return JSONResponse(status_code=404, content={"error": {
-        "message": f"/v1/{path} is not implemented by FreeAI. Supported: "
+        "message": f"/v1/{path} is not implemented by Fontana. Supported: "
                    "/v1/models, /v1/chat/completions, /v1/responses, "
                    "/v1/embeddings, /v1/audio/transcriptions",
         "type": "invalid_request_error",

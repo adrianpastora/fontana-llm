@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Diagnose the state of a FreeAI install --answer "why am I seeing this?"
+"""Diagnose the state of a Fontana install --answer "why am I seeing this?"
 
 When the first-run modal asks for a bootstrap token or a master key paste,
 it's because *something* in the current environment is putting the server
@@ -69,7 +69,7 @@ def _effective(key: str) -> tuple[str | None, str]:
 
 
 def main() -> int:
-    print(_c("1", "FreeAI doctor --state of this install"))
+    print(_c("1", "Fontana doctor --state of this install"))
     print()
     print(_info(f"repo root:  {REPO_ROOT}"))
     print(_info(f"data dir:   {DATA_DIR}"))

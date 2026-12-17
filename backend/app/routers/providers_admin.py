@@ -103,7 +103,7 @@ async def update_provider(
         if not is_known(name, new_model):
             model_warning = (
                 f"'{new_model}' is not in the known-models list for {name}. "
-                "It may still work — FreeAI will pass it through to the provider."
+                "It may still work — Fontana will pass it through to the provider."
             )
             suggestions = suggest_similar(name, new_model)
 

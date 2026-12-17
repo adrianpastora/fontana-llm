@@ -25,7 +25,7 @@ classifiers = [
     "Topic :: Internet :: WWW/HTTP :: HTTP Servers",
     "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
-authors = [{ name = "FreeAI contributors" }]
+authors = [{ name = "Datanodex and Fontana contributors" }]
 # Pinned deps live in requirements.txt; the project resolves them at
 # image-build / local-dev time. Listing them here again would just
 # create two sources of truth.

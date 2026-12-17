@@ -1,5 +1,5 @@
 """The official TypeSafe SDK (typesafe-sdk, import ``typesafe_sdk``) against
-FreeAI's ``/typesafe`` gateway over an in-process ASGI transport.
+Fontana's ``/typesafe`` gateway over an in-process ASGI transport.
 
 The SDK builds on httpx2, which ships its own ASGITransport. Providers are
 fakes; this checks request shape, typed responses, models and the 503.

@@ -43,7 +43,7 @@ log = get_logger("freeai.chat")
 
 @router.get("/v1/models")
 async def list_models() -> dict:
-    """OpenAI-compatible /v1/models — lists FreeAI virtual models.
+    """OpenAI-compatible /v1/models — lists Fontana virtual models.
 
     Each virtual model maps to an internal routing strategy. Clients can
     use any of these as the ``model`` parameter in chat completions.

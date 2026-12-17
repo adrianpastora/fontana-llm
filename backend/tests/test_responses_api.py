@@ -529,7 +529,7 @@ def test_orphan_tool_result_becomes_user_text():
 
 @pytest.mark.asyncio
 async def test_item_reference_to_previous_output_end_to_end(client):
-    """Clients like Codex send item_reference to items FreeAI returned."""
+    """Clients like Codex send item_reference to items Fontana returned."""
     with patch.object(PROVIDER_REGISTRY["groq"], "complete", _complete):
         first = (await client.post("/v1/responses", json={"input": "uno"})).json()
         item_id = first["output"][0]["id"]

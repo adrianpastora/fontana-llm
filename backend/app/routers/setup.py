@@ -199,7 +199,7 @@ async def setup_confirm_master_key(
             status_code=401,
             detail=(
                 "missing or invalid X-Bootstrap-Token header — use the value printed "
-                "with the FreeAI bootstrap token banner."
+                "with the Fontana bootstrap token banner."
             ),
         )
     if not confirm_pending_master_key(body.master_key.strip()):
@@ -238,7 +238,7 @@ async def setup_first_admin(
             status_code=401,
             detail=(
                 "missing or invalid X-Bootstrap-Token header — use the value printed "
-                "with the FreeAI bootstrap token banner."
+                "with the Fontana bootstrap token banner."
             ),
         )
 
