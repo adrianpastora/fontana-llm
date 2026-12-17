@@ -4,12 +4,12 @@ English | [Español](REVIEW.es.md)
 
 This document is the place we keep honest notes about what's good, what
 isn't, and what we'd tackle next. It is meant for anyone thinking of
-contributing or running FreeAI in production, not a changelog — the
+contributing or running Fontana in production, not a changelog — the
 actual history lives in `git log`.
 
 ## 1. Current state
 
-FreeAI is production-ready for a self-hosted, single-team deployment
+Fontana is production-ready for a self-hosted, single-team deployment
 behind a reverse proxy. The full matrix of what's in the box:
 
 - **Routing & fallback** — multi-provider dispatch, EMA-based latency

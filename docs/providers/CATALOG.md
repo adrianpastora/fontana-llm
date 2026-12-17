@@ -4,7 +4,7 @@ English | [Español](CATALOG.es.md)
 
 Free LLM APIs churn. Models get retired every few months, and free plans
 change terms (Cerebras started requiring a card in July 2026, OpenRouter
-rotates its `:free` models). FreeAI keeps everything that depends on that
+rotates its `:free` models). Fontana keeps everything that depends on that
 churn in one file and is built to keep working while the file is out of date.
 
 ## Where things live
@@ -19,7 +19,7 @@ churn in one file and is built to keep working while the file is out of date.
 derived from the catalog. Don't edit them directly. The panel reads the
 free-tier note from the catalog too (`GET /api/me/providers/catalog`).
 
-## How FreeAI copes when the catalog is stale
+## How Fontana copes when the catalog is stale
 
 1. **Model fallback inside a provider.** When a model comes back as retired
    or unknown (`model_unavailable`: 404, `model_not_found`, `decommissioned`,
@@ -41,7 +41,7 @@ free-tier note from the catalog too (`GET /api/me/providers/catalog`).
 
 ## How rate limits and quotas are handled
 
-FreeAI keeps every request going by moving to the next model or provider
+Fontana keeps every request going by moving to the next model or provider
 before a limit turns into a failed request:
 
 | Layer | Where | What happens |

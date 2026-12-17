@@ -175,7 +175,7 @@ The non-obvious part is step 3. The problem it solves is that naive
 can both pass the check before either of them increments the counter.
 
 A Python `RLock` would close the race for one process but not for many
-workers. FreeAI uses a Postgres plpgsql function, `freeai_try_reserve`
+workers. Fontana uses a Postgres plpgsql function, `freeai_try_reserve`
 (see [DATABASE.md § 3](DATABASE.md#3-the-atomic-reservation-function)),
 which in a single statement:
 

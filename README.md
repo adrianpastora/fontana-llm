@@ -1,14 +1,18 @@
 English | [Español](README.es.md)
 
-![FreeAI — orchestrating free intelligence across providers](docs/assets/banner.webp)
+![Fontana — orchestrating free intelligence across providers](docs/assets/banner.webp)
 
-# FreeAI
+# Fontana
+
+by Datanodex
+
+Fontana (formerly FreeAI). The API identifiers keep the freeai prefix for compatibility: model aliases (freeai, freeai-auto…), X-FreeAI-* headers, the freeai response block and FREEAI_* environment variables.
 
 [![tests](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml/badge.svg)](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml)
 
 The free tiers of Groq, Gemini, NVIDIA NIM, Mistral, OpenRouter and Cohere
 each give you 10–40 requests per minute and a few dozen to a few hundred per
-day. FreeAI
+day. Fontana
 adds them up behind one OpenAI-compatible endpoint and routes each request
 to the best one based on strategy, rate-limit headroom and health, falling
 back on failure — so your app gets the reliability of a paid API at the
@@ -16,7 +20,7 @@ cost of a free one.
 
 ```
 ┌──────────┐    ┌──────────────────────┐    ┌──────────────┐
-│ your app │───▶│  FreeAI orchestrator │───▶│ Groq         │
+│ your app │───▶│  Fontana orchestrator │───▶│ Groq         │
 │ (OpenAI  │    │   • routing          │───▶│ Gemini       │
 │  format) │    │   • atomic rate      │───▶│ NVIDIA NIM   │
 └──────────┘    │   • fallback chain   │───▶│ OpenRouter   │
@@ -33,7 +37,7 @@ cost of a free one.
 
 ## Quick start
 
-Get FreeAI running locally with Docker Compose in three steps. Works on
+Get Fontana running locally with Docker Compose in three steps. Works on
 Linux, macOS, Windows (WSL2), a VPS, a Raspberry Pi or a home server.
 
 **Requirements:** [Docker](https://docs.docker.com/get-docker/) 24+ with
@@ -99,7 +103,7 @@ docker compose pull && \
   docker compose up -d --build          # pull base images and rebuild
 ```
 
-If you want to expose FreeAI on a public domain with HTTPS, jump to
+If you want to expose Fontana on a public domain with HTTPS, jump to
 [Self-host in production](#self-host-in-production) below.
 
 <details>
@@ -111,7 +115,7 @@ Optional knobs for non-default setups:
   write a random `POSTGRES_PASSWORD` (and a few related secrets) into
   `.env` before the first `docker compose up`. Useful if `127.0.0.1:5444`
   isn't actually private on your host.
-- **Paranoid first-boot mode.** If you're exposing FreeAI directly to the
+- **Paranoid first-boot mode.** If you're exposing Fontana directly to the
   public internet on its **first** boot (a rare configuration but valid),
   set `FREEAI_REQUIRE_BOOTSTRAP_HEADER=true` in `.env` before starting.
   The server will then print the master key and a one-time bootstrap
@@ -140,7 +144,7 @@ python scripts/ensure_dotenv.py
 echo "FREEAI_DOMAIN=chat.example.com" >> .env
 echo "FREEAI_CORS_ORIGINS=https://chat.example.com" >> .env
 
-# 2. Start everything (Postgres + FreeAI + Caddy with auto-HTTPS)
+# 2. Start everything (Postgres + Fontana + Caddy with auto-HTTPS)
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
@@ -148,7 +152,7 @@ Point your DNS A/AAAA record at the server and Caddy will request the
 certificate on first hit. That's it — no nginx config, no certbot cron,
 no manual renewals.
 
-> **Streaming note:** if you ever put FreeAI behind a CDN (Cloudflare,
+> **Streaming note:** if you ever put Fontana behind a CDN (Cloudflare,
 > Fastly, etc.), make sure SSE responses are not buffered. Cloudflare's
 > free plan buffers non-HTML responses by default and will break the
 > `stream: true` mode. The Caddy setup above streams correctly out of
@@ -238,7 +242,7 @@ This README is a pointer. The actual documentation lives in
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Contributing, tests, adding providers/strategies, frontend conventions |
 | [docs/REVIEW.md](docs/REVIEW.md) | Current state, known limitations, design decisions worth preserving, backlog |
 
-If you're **using FreeAI as a client**, start with [API.md](docs/API.md).
+If you're **using Fontana as a client**, start with [API.md](docs/API.md).
 
 If you're **deploying it**, [OPERATIONS.md](docs/OPERATIONS.md) is the one.
 
@@ -251,7 +255,7 @@ Releases are tracked in [CHANGELOG.md](CHANGELOG.md).
 
 ## Status
 
-FreeAI is pre-1.0 (`0.12.0`) but actively maintained and used in
+Fontana is pre-1.0 (`0.12.0`) but actively maintained and used in
 production by its author. Breaking changes land on `main` between minor
 versions — see [CHANGELOG.md](CHANGELOG.md) before upgrading. Highlights
 of what's in the box today:
@@ -280,7 +284,7 @@ tracking, semantic cache) lives in [docs/REVIEW.md](docs/REVIEW.md).
 
 ## Acceptable use
 
-FreeAI orchestrates provider accounts **that you own**. You bring your
+Fontana orchestrates provider accounts **that you own**. You bring your
 own API keys, one per provider, and the orchestrator routes between
 them. It does not share keys, pool requests across users, or attempt to
 circumvent any provider's rate limits or quotas — each upstream call
@@ -288,10 +292,10 @@ counts against the account whose key was used.
 
 You are responsible for complying with each provider's Terms of Service
 (Groq, Google Gemini, NVIDIA, Mistral, OpenRouter, Cohere) on the accounts
-you connect. The maintainers of FreeAI are not responsible for
+you connect. The maintainers of Fontana are not responsible for
 how you use it.
 
-FreeAI is not affiliated with, endorsed by, or sponsored by Groq, Google,
+Fontana is not affiliated with, endorsed by, or sponsored by Groq, Google,
 NVIDIA, Mistral, OpenRouter, or Cohere. All product
 names, logos, and brands are property of their respective owners and
 are used here for identification purposes only.

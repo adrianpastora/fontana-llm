@@ -9,9 +9,9 @@
 
 ```bash
 # Clone, get into the repo
-cd FreeAI
+cd Fontana
 
-# One-shot bring-up (Postgres + FreeAI)
+# One-shot bring-up (Postgres + Fontana)
 docker compose up --build
 
 # Or, for local Python dev with auto-reload (needs Postgres reachable from the host)
@@ -444,7 +444,7 @@ to shoehorn it into OpenAICompatibleProvider.
 ## 9. Mapa de archivos del proyecto
 
 ```
-FreeAI/
+Fontana/
 ├── docs/
 │   ├── ARCHITECTURE.md      (layering, flows, decisions)
 │   ├── API.md               (endpoint reference)

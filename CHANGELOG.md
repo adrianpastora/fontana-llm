@@ -26,6 +26,7 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
   tag on provider cards and chain rows.
 
 ### Changed
+- **Renamed to Fontana (by Datanodex).** Panel, server text and docs say Fontana. Nothing that clients or installs use changes: model aliases (freeai, freeai-*), X-FreeAI-* headers, the freeai response block, FREEAI_* variables, volumes and metrics keep their names.
 - **The automatic decision chain skips routes with a data-use notice.** When
   you have no chain configured, a model counts only if it has a keyed free
   route with no `data_use` notice.

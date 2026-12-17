@@ -182,7 +182,7 @@ sufre condiciones de carrera: dos peticiones concurrentes pueden pasar ambas la
 comprobación antes de que ninguna incremente el contador.
 
 Un `RLock` de Python cerraría la carrera dentro de un proceso, pero no entre
-varios workers. FreeAI usa una función plpgsql de Postgres, `freeai_try_reserve`
+varios workers. Fontana usa una función plpgsql de Postgres, `freeai_try_reserve`
 (consulta [DATABASE.es.md § 3](DATABASE.es.md#3-la-función-de-reserva-atómica)),
 que en una sola sentencia:
 

@@ -1,14 +1,18 @@
 [English](README.md) | Español
 
-![FreeAI — orquestando inteligencia gratuita entre proveedores](docs/assets/banner.webp)
+![Fontana — orquestando inteligencia gratuita entre proveedores](docs/assets/banner.webp)
 
-# FreeAI
+# Fontana
+
+by Datanodex
+
+Fontana (antes FreeAI). Los identificadores de la API conservan el prefijo freeai por compatibilidad: alias de modelo (freeai, freeai-auto…), cabeceras X-FreeAI-*, el bloque freeai de la respuesta y las variables de entorno FREEAI_*.
 
 [![tests](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml/badge.svg)](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml)
 
 Las capas gratuitas de Groq, Gemini, NVIDIA NIM, Mistral, OpenRouter y Cohere
 te dan cada una entre 10 y 40 peticiones por minuto y entre unas pocas decenas y unos pocos cientos
-al día. FreeAI
+al día. Fontana
 las suma detrás de un único endpoint compatible con OpenAI y enruta cada petición
 al mejor proveedor según la estrategia, el margen de límite de peticiones y la salud,
 con respaldo (fallback) automático ante fallos. Así tu aplicación obtiene la fiabilidad de una API de pago
@@ -16,7 +20,7 @@ al coste de una gratuita.
 
 ```
 ┌──────────┐    ┌──────────────────────┐    ┌──────────────┐
-│ your app │───▶│  FreeAI orchestrator │───▶│ Groq         │
+│ your app │───▶│  Fontana orchestrator │───▶│ Groq         │
 │ (OpenAI  │    │   • routing          │───▶│ Gemini       │
 │  format) │    │   • atomic rate      │───▶│ NVIDIA NIM   │
 └──────────┘    │   • fallback chain   │───▶│ OpenRouter   │
@@ -33,7 +37,7 @@ al coste de una gratuita.
 
 ## Inicio rápido
 
-Pon FreeAI en marcha en local con Docker Compose en tres pasos. Funciona en
+Pon Fontana en marcha en local con Docker Compose en tres pasos. Funciona en
 Linux, macOS, Windows (WSL2), un VPS, una Raspberry Pi o un servidor doméstico.
 
 **Requisitos:** [Docker](https://docs.docker.com/get-docker/) 24+ con
@@ -99,7 +103,7 @@ docker compose pull && \
   docker compose up -d --build          # pull base images and rebuild
 ```
 
-Si quieres exponer FreeAI en un dominio público con HTTPS, salta a
+Si quieres exponer Fontana en un dominio público con HTTPS, salta a
 [Autoalojar en producción](#autoalojar-en-producción) más abajo.
 
 <details>
@@ -111,7 +115,7 @@ Ajustes opcionales para configuraciones no estándar:
   escribir un `POSTGRES_PASSWORD` aleatorio (y algunos secretos relacionados) en
   `.env` antes del primer `docker compose up`. Es útil si `127.0.0.1:5444`
   no es realmente privado en tu equipo.
-- **Modo paranoico en el primer arranque.** Si vas a exponer FreeAI directamente a
+- **Modo paranoico en el primer arranque.** Si vas a exponer Fontana directamente a
   internet en su **primer** arranque (una configuración poco habitual pero válida),
   define `FREEAI_REQUIRE_BOOTSTRAP_HEADER=true` en `.env` antes de arrancar.
   El servidor imprimirá entonces la clave maestra y un token de bootstrap de un solo uso
@@ -140,7 +144,7 @@ python scripts/ensure_dotenv.py
 echo "FREEAI_DOMAIN=chat.example.com" >> .env
 echo "FREEAI_CORS_ORIGINS=https://chat.example.com" >> .env
 
-# 2. Start everything (Postgres + FreeAI + Caddy with auto-HTTPS)
+# 2. Start everything (Postgres + Fontana + Caddy with auto-HTTPS)
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
 ```
 
@@ -148,7 +152,7 @@ Apunta tu registro DNS A/AAAA al servidor y Caddy solicitará el
 certificado en la primera visita. Ya está: sin configuración de nginx, sin cron de certbot
 y sin renovaciones manuales.
 
-> **Nota sobre streaming:** si alguna vez pones FreeAI detrás de una CDN (Cloudflare,
+> **Nota sobre streaming:** si alguna vez pones Fontana detrás de una CDN (Cloudflare,
 > Fastly, etc.), asegúrate de que las respuestas SSE no se almacenan en búfer. El plan
 > gratuito de Cloudflare almacena en búfer por defecto las respuestas que no son HTML y rompe
 > el modo `stream: true`. La configuración con Caddy de arriba hace streaming correctamente
@@ -238,7 +242,7 @@ Este README es solo un índice. La documentación de verdad está en
 | [docs/DEVELOPMENT.es.md](docs/DEVELOPMENT.es.md) | Contribuir, tests, añadir proveedores y estrategias, convenciones del frontend |
 | [docs/REVIEW.es.md](docs/REVIEW.es.md) | Estado actual, limitaciones conocidas, decisiones de diseño que merece la pena conservar, backlog |
 
-Si vas a **usar FreeAI como cliente**, empieza por [API.es.md](docs/API.es.md).
+Si vas a **usar Fontana como cliente**, empieza por [API.es.md](docs/API.es.md).
 
 Si vas a **desplegarlo**, lo tuyo es [OPERATIONS.es.md](docs/OPERATIONS.es.md).
 
@@ -251,7 +255,7 @@ Las versiones publicadas se recogen en [CHANGELOG.md](CHANGELOG.md).
 
 ## Estado
 
-FreeAI está en una versión previa a la 1.0 (`0.12.0`), pero se mantiene activamente y su autor
+Fontana está en una versión previa a la 1.0 (`0.12.0`), pero se mantiene activamente y su autor
 lo usa en producción. Los cambios incompatibles llegan a `main` entre versiones
 menores: consulta [CHANGELOG.md](CHANGELOG.md) antes de actualizar. Aspectos destacados
 de lo que incluye hoy:
@@ -280,7 +284,7 @@ de costes, caché semántica) está en [docs/REVIEW.es.md](docs/REVIEW.es.md).
 
 ## Uso aceptable
 
-FreeAI orquesta cuentas de proveedores **que son tuyas**. Tú aportas tus
+Fontana orquesta cuentas de proveedores **que son tuyas**. Tú aportas tus
 propias claves de API, una por proveedor, y el orquestador enruta entre
 ellas. No comparte claves, no agrupa peticiones de varios usuarios ni intenta
 eludir los límites de peticiones o las cuotas de ningún proveedor: cada llamada
@@ -288,10 +292,10 @@ al proveedor cuenta contra la cuenta cuya clave se usó.
 
 Eres responsable de cumplir los Términos de Servicio de cada proveedor
 (Groq, Google Gemini, NVIDIA, Mistral, OpenRouter, Cohere) en las cuentas
-que conectes. Los mantenedores de FreeAI no se responsabilizan del
+que conectes. Los mantenedores de Fontana no se responsabilizan del
 uso que hagas de él.
 
-FreeAI no está afiliado a Groq, Google, NVIDIA, Mistral, OpenRouter ni Cohere,
+Fontana no está afiliado a Groq, Google, NVIDIA, Mistral, OpenRouter ni Cohere,
 ni cuenta con su aval o patrocinio. Todos los nombres de producto,
 logotipos y marcas son propiedad de sus respectivos dueños y
 se usan aquí únicamente con fines de identificación.

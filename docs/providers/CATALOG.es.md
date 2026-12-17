@@ -4,7 +4,7 @@
 
 Las API de LLM gratuitas cambian constantemente. Los modelos se retiran cada
 pocos meses y los planes gratuitos cambian sus condiciones (Cerebras empezó a
-exigir tarjeta en julio de 2026, OpenRouter rota sus modelos `:free`). FreeAI
+exigir tarjeta en julio de 2026, OpenRouter rota sus modelos `:free`). Fontana
 concentra en un único archivo todo lo que depende de ese cambio constante y
 está diseñado para seguir funcionando mientras ese archivo esté desactualizado.
 
@@ -20,7 +20,7 @@ está diseñado para seguir funcionando mientras ese archivo esté desactualizad
 de la BD) se derivan del catálogo. No los edites directamente. El panel también
 lee del catálogo la nota de la capa gratuita (`GET /api/me/providers/catalog`).
 
-## Cómo se las arregla FreeAI cuando el catálogo está desactualizado
+## Cómo se las arregla Fontana cuando el catálogo está desactualizado
 
 1. **Respaldo de modelo dentro de un proveedor.** Cuando un modelo responde
    como retirado o desconocido (`model_unavailable`: 404, `model_not_found`,
@@ -47,7 +47,7 @@ lee del catálogo la nota de la capa gratuita (`GET /api/me/providers/catalog`).
 
 ## Cómo se gestionan los límites de peticiones y las cuotas
 
-FreeAI mantiene en marcha cada petición pasando al siguiente modelo o
+Fontana mantiene en marcha cada petición pasando al siguiente modelo o
 proveedor antes de que un límite se convierta en una petición fallida:
 
 | Capa | Dónde | Qué ocurre |

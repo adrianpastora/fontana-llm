@@ -2,7 +2,7 @@ English | [Español](OPERATIONS.es.md)
 
 # Operations
 
-> How to run, observe, back up and recover FreeAI in production.
+> How to run, observe, back up and recover Fontana in production.
 
 ## 1. Deployment modes
 
@@ -62,7 +62,7 @@ docker compose --profile observability up --build
 ```
 
 Adds two more containers: `prometheus:v2.54.1` and `grafana:11.2.2`. Grafana
-is provisioned with a Prometheus datasource and the **FreeAI — Overview**
+is provisioned with a Prometheus datasource and the **Fontana — Overview**
 dashboard. See [§ 3](#3-observability) for details.
 
 Default Grafana creds are `admin / admin`. Override with
@@ -244,7 +244,7 @@ explode — keep label values bounded.
 
 ### 3.3 Grafana dashboard
 
-Bundled dashboard: **FreeAI — Overview** ([deploy/grafana/dashboards/freeai-overview.json](../deploy/grafana/dashboards/freeai-overview.json)).
+Bundled dashboard: **Fontana — Overview** ([deploy/grafana/dashboards/freeai-overview.json](../deploy/grafana/dashboards/freeai-overview.json)).
 Available only under the `observability` profile.
 
 Panels:
@@ -383,7 +383,7 @@ token). If you land in this state with no master key backup, clear
 
 ## 5. Running behind a reverse proxy
 
-Typical config: FreeAI bound to `127.0.0.1:8000`, nginx/traefik terminating
+Typical config: Fontana bound to `127.0.0.1:8000`, nginx/traefik terminating
 TLS in front.
 
 **nginx:**
@@ -459,7 +459,7 @@ Usually a proxy buffering issue. Check:
 - cloudflare: streaming is only supported on paid plans for non-HTML responses
 - traefik: `buffering` middleware not active on this route
 
-Verify by hitting FreeAI directly bypassing the proxy — if the stream is fine
+Verify by hitting Fontana directly bypassing the proxy — if the stream is fine
 there, the proxy is the problem.
 
 ### "no provider configured/available" on every request
@@ -505,7 +505,7 @@ FROM provider_stats WHERE user_id = 1 ORDER BY provider_name;
 If `consecutive_failures` climbs fast for one provider, the upstream is
 genuinely degraded. If it climbs fast across **all** providers, the
 problem is likely client-side (bad payloads, network between client and
-FreeAI). Tune `app_config.circuit_breaker_*` columns — see
+Fontana). Tune `app_config.circuit_breaker_*` columns — see
 [API.md § Fallback robustness tunables](API.md#fallback-robustness-tunables-app_config).
 
 To manually clear a stuck quarantine on one provider:
@@ -523,7 +523,7 @@ catches most real incidents.
 
 ### Streams that feel stuck mid-response
 
-FreeAI adds an **idle timeout** to streaming upstreams (default 45s without
+Fontana adds an **idle timeout** to streaming upstreams (default 45s without
 a chunk). If an upstream accepts the request but never sends bytes, the
 orchestrator raises `NETWORK` and falls back — **unless** bytes were
 already flushed, in which case the stream is aborted with the client. Tune

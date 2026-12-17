@@ -23,13 +23,13 @@ versión, salvo que prefieras permanecer en el anonimato.
 
 ## Versiones con soporte
 
-FreeAI está en fase pre-1.0 y evoluciona en `main`. Las correcciones llegan
+Fontana está en fase pre-1.0 y evoluciona en `main`. Las correcciones llegan
 a `main`; no hay ramas LTS. Si operas una revisión antigua, actualiza antes
 de pedir un backport.
 
 ## Modelo de amenazas y exclusiones
 
-FreeAI está pensado para alojarse por cuenta propia detrás de un proxy
+Fontana está pensado para alojarse por cuenta propia detrás de un proxy
 inverso y para un único equipo. Frente a esto el proyecto se defiende de
 forma activa:
 
@@ -65,7 +65,7 @@ forma activa:
   `.env` antes de que cualquier red no confiable pueda alcanzar el host.
 
 Exclusiones: cosas de las que *no* nos defendemos y que debes resolver en una
-capa por encima de FreeAI si te importan:
+capa por encima de Fontana si te importan:
 
 - DDoS en la capa de red. Ponlo detrás de una CDN o un WAF.
 - Administradores malintencionados. Los administradores lo ven todo por diseño.

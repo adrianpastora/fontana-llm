@@ -1,8 +1,8 @@
 [English](CONTRIBUTING.md) | Español
 
-# Contribuir a FreeAI
+# Contribuir a Fontana
 
-Gracias por echar un vistazo. FreeAI es pequeño y tiene opiniones firmes: las contribuciones
+Gracias por echar un vistazo. Fontana es pequeño y tiene opiniones firmes: las contribuciones
 son bienvenidas, pero lee esto antes de abrir un PR para que podamos evitar
 idas y venidas innecesarias.
 

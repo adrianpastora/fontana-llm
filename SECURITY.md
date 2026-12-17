@@ -23,13 +23,13 @@ to stay anonymous.
 
 ## Supported versions
 
-FreeAI is pre-1.0 and moves on `main`. Fixes land on `main`; there are
+Fontana is pre-1.0 and moves on `main`. Fixes land on `main`; there are
 no LTS branches. If you operate an older revision, please upgrade
 before asking for a backport.
 
 ## Threat model and non-goals
 
-FreeAI is designed to be self-hosted behind a reverse proxy by a single
+Fontana is designed to be self-hosted behind a reverse proxy by a single
 team. What the project actively defends against:
 
 - Drive-by takeover of a fresh instance. The first-admin endpoint always
@@ -59,7 +59,7 @@ team. What the project actively defends against:
   secret in `.env` before any non-trusted network can reach the host.
 
 Non-goals — things we do *not* defend against and that you must handle
-at a layer above FreeAI if they matter to you:
+at a layer above Fontana if they matter to you:
 
 - DDoS at the network layer. Put it behind a CDN / WAF.
 - Malicious administrators. Admins see everything by design.

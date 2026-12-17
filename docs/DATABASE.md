@@ -376,7 +376,7 @@ Create a new one that fixes the previous.
 
 ## 3. The atomic reservation function
 
-`freeai_try_reserve` lives in migration 0001. It's the reason FreeAI is safe
+`freeai_try_reserve` lives in migration 0001. It's the reason Fontana is safe
 under concurrency — the function does check-and-insert atomically inside one
 Postgres statement under row locks.
 

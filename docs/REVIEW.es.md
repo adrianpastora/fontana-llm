@@ -4,12 +4,12 @@
 
 Este documento es el lugar donde guardamos notas honestas sobre lo que está
 bien, lo que no y lo que abordaríamos a continuación. Está pensado para quien
-se plantee contribuir o ejecutar FreeAI en producción; no es un changelog, el
+se plantee contribuir o ejecutar Fontana en producción; no es un changelog, el
 historial real vive en `git log`.
 
 ## 1. Estado actual
 
-FreeAI está listo para producción en un despliegue autoalojado de un solo
+Fontana está listo para producción en un despliegue autoalojado de un solo
 equipo detrás de un proxy inverso. La matriz completa de lo que incluye:
 
 - **Enrutado y respaldo (fallback)**: despacho multiproveedor, puntuación de

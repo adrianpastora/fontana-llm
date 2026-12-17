@@ -384,7 +384,7 @@ una nueva que corrija la anterior.
 
 ## 3. La función de reserva atómica
 
-`freeai_try_reserve` vive en la migración 0001. Es la razón por la que FreeAI es
+`freeai_try_reserve` vive en la migración 0001. Es la razón por la que Fontana es
 seguro bajo concurrencia: la función comprueba e inserta de forma atómica dentro
 de una única sentencia de Postgres, con bloqueos de fila.
 

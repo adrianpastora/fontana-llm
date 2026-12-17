@@ -4,7 +4,7 @@
 
 > Endpoint de decisión compatible con TypeSafe System One, detrás de la misma
 > cuota, el mismo respaldo (fallback) y la misma canalización de analíticas que
-> el resto de FreeAI. Consulta
+> el resto de Fontana. Consulta
 > [docs/API.es.md § Decisions](API.es.md#decisiones-typesafev1) para la referencia HTTP y
 > [docs/API.es.md § Admin — decisions](API.es.md#administración-decisiones-apidecisions)
 > para la API del panel. Esta página recoge el modelo conceptual, las
@@ -19,14 +19,14 @@ del 1 al 10?) con números entre 0 y 1. La API de TypeSafe System One
 de texto, objeto o array) y un conjunto de `questions`, y recibes una respuesta
 por pregunta con sus probabilidades.
 
-FreeAI sirve ese mismo formato y le añade tres cosas:
+Fontana sirve ese mismo formato y le añade tres cosas:
 
 1. **Varios proveedores tras un único endpoint**, con claves por usuario,
    cuotas, cuarentena y respaldo, igual que en chat y embeddings.
 2. **Una cadena de modelos.** El primer modelo es el *principal*; el resto son
    *respaldos* que pueden responder cuando el principal no tiene cuota o falla.
 3. **Mapas de equivalencia.** Cada modelo tiene su propia escala, así que el
-   número de un respaldo solo se usa después de que FreeAI haya medido, pregunta
+   número de un respaldo solo se usa después de que Fontana haya medido, pregunta
    a pregunta, qué significa en la escala del principal y tú lo hayas aprobado.
 
 Las decisiones tienen sus propios contadores de cuota (`kind = 'decision'`),
@@ -34,11 +34,11 @@ de modo que el tráfico de decisiones a través de OpenRouter no gasta las 50
 peticiones diarias de los modelos `:free` de chat, y una cuarentena en un tipo
 no detiene al otro.
 
-### Apuntar el SDK de TypeSafe a FreeAI
+### Apuntar el SDK de TypeSafe a Fontana
 
 La API compatible vive bajo el prefijo `/typesafe`, porque `GET /v1/models` ya
 está ocupado por el formato de OpenAI. Cambia solo la URL base del SDK y usa una
-clave de cliente de FreeAI (`fai_...`, la misma que para `/v1/*`) en lugar de
+clave de cliente de Fontana (`fai_...`, la misma que para `/v1/*`) en lugar de
 una clave de TypeSafe:
 
 ```
@@ -97,7 +97,7 @@ Notas:
   rutas que no admiten imágenes se descartan en una petición con `assets`. Hoy
   eso significa que todas las rutas descartan una petición así y acaba en un
   503 cuyos `attempts` dicen "the model does not accept images".
-- Liquid: el catálogo no modela el crédito de 2 $ como un saldo. FreeAI trata
+- Liquid: el catálogo no modela el crédito de 2 $ como un saldo. Fontana trata
   las rutas de Liquid como gratuitas (así pueden entrar en las elecciones
   automáticas y en el muestreo en sombra) y no tiene forma de saber cuándo se
   agota el crédito: cuando ocurre, las llamadas fallan como con cualquier otro
@@ -139,7 +139,7 @@ real y mínima para comprobar que funciona
    cifrado junto a la clave (`user_providers.extra_encrypted`).
 
 Cloudflare cuenta en Neurons, no en peticiones: 10.000 al día, compartidos entre
-modelos, con el día cortado a las 00:00 UTC. FreeAI estima el coste a partir del
+modelos, con el día cortado a las 00:00 UTC. Fontana estima el coste a partir del
 tamaño de la entrada (`clef-flash` 3.455 Neurons por millón de tokens de
 entrada, `clef` 21.818) y lo reserva de forma atómica antes de la llamada;
 después lo ajusta al uso real. Una petición que superaría el presupuesto se
@@ -183,11 +183,11 @@ La cadena es una lista ordenada de modelos canónicos, guardada por usuario en
 respaldos. Cada entrada puede restringir sus rutas con `providers` (por ejemplo,
 solo `["cloudflare"]`).
 
-Edítala en **Providers > DECISION > CHAIN** o con `PUT /api/decisions/settings`. FreeAI
+Edítala en **Providers > DECISION > CHAIN** o con `PUT /api/decisions/settings`. Fontana
 valida que todos los modelos sean conocidos, que ninguno se repita y que cada
 uno tenga al menos una ruta con una clave que hayas configurado.
 
-**Valor por defecto automático.** Si nunca configuraste una cadena, FreeAI usa
+**Valor por defecto automático.** Si nunca configuraste una cadena, Fontana usa
 una cadena de un solo modelo: el primero, en el orden del catálogo, para el que
 tengas una ruta **gratuita** con clave y sin aviso de uso de datos. Un modelo
 solo de pago, o uno cuyas únicas rutas gratuitas con clave llevan un aviso de
@@ -242,11 +242,11 @@ Los distintos modelos hablan escalas distintas. Una misma oferta puede recibir
 fuera el del primero cambiaría tus umbrales sin avisar.
 
 > Jev dice 0,40 y Clef dice 0,55 para la misma oferta. Tras ver 412 casos,
-> FreeAI sabe que el 0,55 de Clef equivale al 0,40 de Jev. Cuando Jev se queda
+> Fontana sabe que el 0,55 de Clef equivale al 0,40 de Jev. Cuando Jev se queda
 > sin cuota, responde Clef y tú recibes 0,40, marcado como "convertido".
 
 Ese es el ejemplo que aparece al principio de la pestaña del panel. En términos
-de FreeAI:
+de Fontana:
 
 - **Huella de la pregunta.** Una equivalencia solo es válida para la pregunta
   sobre la que se ajustó. La huella es el `sha256` del JSON canónico de
@@ -437,7 +437,7 @@ Sigue funcionando cuando la eliges a mano.
 
 **Sombra (shadow).** Tras una buena respuesta del **principal** (con al menos
 un respaldo en tu cadena **configurada**, de modo que el valor por defecto
-automático nunca muestrea, y sin `assets`), FreeAI puede encolar una copia de la
+automático nunca muestrea, y sin `assets`), Fontana puede encolar una copia de la
 petición para recoger muestras de los respaldos. Para cada respaldo, de forma
 independiente:
 

@@ -28,12 +28,12 @@ En cuanto creas tu primer cliente, o defines `FREEAI_REQUIRE_AUTH=true`,
 
 ### Token de bootstrap (primer administrador)
 
-En el primer arranque, si todavía no existe ningún administrador ni ningún usuario, FreeAI genera un
+En el primer arranque, si todavía no existe ningún administrador ni ningún usuario, Fontana genera un
 **token de bootstrap** de un solo uso y lo imprime por la salida estándar:
 
 ```
 ============================================================
-  FreeAI bootstrap token (one-time, do not share):
+  Fontana bootstrap token (one-time, do not share):
     a1b2c3d4e5f6…
   Send it in the X-Bootstrap-Token header when calling
   POST /api/setup/initial or POST /api/auth/register.
@@ -100,7 +100,7 @@ Cada respuesta incluye `X-Request-ID: <hex>`; inclúyelo al informar de errores.
 
 **Autenticación:** cliente (o bootstrap)
 
-Compatible con OpenAI. Acepta la carga estándar de chat más los extras de FreeAI.
+Compatible con OpenAI. Acepta la carga estándar de chat más los extras de Fontana.
 
 ```json
 {
@@ -156,7 +156,7 @@ que no entiende. `tool_calls` en los mensajes de assistant y
 }
 ```
 
-Los campos exclusivos de FreeAI (`provider`, `strategy_used`, `latency_ms`, `fallback_chain`) no
+Los campos exclusivos de Fontana (`provider`, `strategy_used`, `latency_ms`, `fallback_chain`) no
 existen en la especificación de OpenAI, pero son seguros para cualquier cliente razonable: son simplemente claves extra.
 
 **Respuesta con streaming:**
@@ -173,7 +173,7 @@ data: {"id":"freeai-…","choices":[{"delta":{},"finish_reason":"stop"}],"provid
 data: [DONE]
 ```
 
-La estructura de cada fragmento replica el formato de streaming de OpenAI. FreeAI añade
+La estructura de cada fragmento replica el formato de streaming de OpenAI. Fontana añade
 `provider` y `strategy_used` en cada fragmento para que la interfaz pueda mostrarlos desde el
 primer fotograma sin esperar al final.
 
@@ -189,7 +189,7 @@ data: [DONE]
 
 ### Peticiones de visión
 
-FreeAI admite mensajes multimodales compatibles con OpenAI. Envía las imágenes con el
+Fontana admite mensajes multimodales compatibles con OpenAI. Envía las imágenes con el
 formato estándar de bloques de contenido:
 
 ```json
@@ -244,7 +244,7 @@ o ninguno está sano, el orquestador devuelve un error claro:
 
 ### Llamadas a herramientas
 
-Los historiales de conversación que incluyen llamadas a herramientas atraviesan FreeAI
+Los historiales de conversación que incluyen llamadas a herramientas atraviesan Fontana
 sin cambios. Un flujo típico de varios turnos tiene este aspecto:
 
 ```json
@@ -270,7 +270,7 @@ sin cambios. Un flujo típico de varios turnos tiene este aspecto:
 ```
 
 - `content: null` en un turno de assistant es obligatorio cuando el turno solo emitió
-  `tool_calls`. FreeAI lo conserva.
+  `tool_calls`. Fontana lo conserva.
 - `tool_call_id` vincula un mensaje `role: tool` con el
   `tool_calls[].id` de origen. Lo exige la especificación de OpenAI y aquí se conserva.
 - `tools`, `tool_choice` y `parallel_tool_calls` se reenvían a los
@@ -282,7 +282,7 @@ sin cambios. Un flujo típico de varios turnos tiene este aspecto:
   - el `thoughtSignature` de Gemini 3 se recuerda por id de llamada y se reenvía, o
     se sustituye por el centinela de omisión de Google cuando se desconoce.
 
-  Cohere todavía no tiene soporte de herramientas en FreeAI. Cuando se indica `tools`, se
+  Cohere todavía no tiene soporte de herramientas en Fontana. Cuando se indica `tools`, se
   **omite**, de modo que las definiciones nunca se descartan en silencio.
 - Si ningún proveedor activo puede atender herramientas, el error explica el motivo: o bien qué
   proveedores configurados carecen de soporte de herramientas, junto con la lista de proveedores que
@@ -292,7 +292,7 @@ sin cambios. Un flujo típico de varios turnos tiene este aspecto:
 - Cuando el modelo llama a una herramienta, la respuesta trae `finish_reason: "tool_calls"`,
   `message.content: null` y `message.tool_calls` con la estructura estándar
   (`arguments` es siempre una cadena JSON).
-- Con `stream: true` **y** `tools`, FreeAI hace la llamada al proveedor sin
+- Con `stream: true` **y** `tools`, Fontana hace la llamada al proveedor sin
   streaming y reproduce el resultado como eventos `chat.completion.chunk`. Las llamadas
   a herramientas llegan, por tanto, completas y con `index`, desde cualquier proveedor. El streaming
   sin herramientas no cambia.
@@ -305,7 +305,7 @@ Si no usas llamadas a herramientas, esta sección no te afecta: los mensajes
 
 ### Modelos virtuales
 
-FreeAI expone nombres de modelo virtuales que se corresponden con estrategias de enrutado. Úsalos
+Fontana expone nombres de modelo virtuales que se corresponden con estrategias de enrutado. Úsalos
 en el campo `model` como atajo:
 
 | Modelo virtual | Estrategia | Caso de uso |
@@ -324,7 +324,7 @@ Cuando se usa un modelo virtual, cada proveedor elige su propio modelo por defec
 cadena del catálogo si hace falta. La respuesta muestra el nombre del modelo virtual en
 `model` y el modelo real del proveedor en `real_model`.
 
-**Nombres de modelo que FreeAI no sirve.** Los clientes suelen enviar por defecto nombres
+**Nombres de modelo que Fontana no sirve.** Los clientes suelen enviar por defecto nombres
 de modelos de OpenAI o Anthropic.
 - Los nombres propietarios (`gpt-4o`, `gpt-5*`, `o1`/`o3`/`o4*`, `chatgpt-*`,
   `codex*`, `claude-*`, …) se enrutan directamente como `freeai-auto`, porque
@@ -424,11 +424,11 @@ La compatibilidad se prueba contra el SDK oficial de Python de `openai`.
 | `stream` | secuencia completa de eventos: `response.created` → `response.output_text.delta` … → `response.completed` (`response.failed` en caso de error) |
 | `previous_response_id` | admitido. Los turnos se guardan en Postgres (`response_store`) por usuario durante 24 h, así que sobreviven a reinicios y redespliegues. Un id desconocido o caducado devuelve 400, y entonces el cliente debe enviar la conversación completa |
 | `store` | `false` evita guardar el turno para `previous_response_id` |
-| `strategy`, `preferred_provider` | extensiones de FreeAI, igual que en chat |
+| `strategy`, `preferred_provider` | extensiones de Fontana, igual que en chat |
 | `tools` (tipo `function`), `tool_choice`, `parallel_tool_calls` | admitidos. Las herramientas se enrutan a proveedores con soporte de herramientas, consulta [Llamadas a herramientas](#llamadas-a-herramientas) |
 | elementos de entrada `function_call` / `function_call_output` | admitidos. Las llamadas consecutivas se fusionan en un único turno de assistant, y las salidas se convierten en mensajes `tool` |
 | herramientas integradas (`web_search`, `file_search`, `code_interpreter`, `mcp`, …) | se descartan: ningún proveedor gratuito las ofrece, así que la petición se ejecuta sin ellas |
-| elementos de entrada `item_reference` | se resuelven contra elementos que FreeAI devolvió o recibió antes (Postgres, por usuario, 24 h). Las referencias desconocidas se descartan; el resultado de una herramienta que se queda sin su llamada se envía entonces como texto plano para que los proveedores no rechacen el historial |
+| elementos de entrada `item_reference` | se resuelven contra elementos que Fontana devolvió o recibió antes (Postgres, por usuario, 24 h). Las referencias desconocidas se descartan; el resultado de una herramienta que se queda sin su llamada se envía entonces como texto plano para que los proveedores no rechacen el historial |
 | otros tipos de elemento (`web_search_call`, `computer_call`, …) | se descartan (queda registrado) y el resto de la petición continúa |
 | `input_file`, `background` | **no admitidos** → 400 con un mensaje claro |
 
@@ -439,7 +439,7 @@ La respuesta es un objeto `response` estándar. Su `output` contiene un elemento
 `{"error": {"message", "type", "param", "code"}}`. El streaming con herramientas
 reproduce el resultado completo como la secuencia normal de eventos, incluidos
 `response.function_call_arguments.delta` / `.done`.
-FreeAI añade `x_freeai` con `provider`, `real_model`, `fallback_chain` y
+Fontana añade `x_freeai` con `provider`, `real_model`, `fallback_chain` y
 `latency_ms`.
 
 ```python
@@ -516,7 +516,7 @@ La respuesta sigue la estructura de OpenAI:
 }
 ```
 
-`provider` y `fallback_position` son extensiones de FreeAI (no son de OpenAI). El
+`provider` y `fallback_position` son extensiones de Fontana (no son de OpenAI). El
 cliente oficial de Python de OpenAI ignora los campos desconocidos, así que las llamadas
 estándar a `.embeddings.create()` funcionan sin modificaciones.
 
@@ -644,7 +644,7 @@ segunda oportunidad después de que rotes su clave).
 ```json
 {
   "provider": { /* ProviderStatus shape from GET */ },
-  "model_warning": "'llama-3.1-70b-versatile' is not in the known-models list for groq. It may still work — FreeAI will pass it through to the provider.",
+  "model_warning": "'llama-3.1-70b-versatile' is not in the known-models list for groq. It may still work — Fontana will pass it through to the provider.",
   "model_suggestions": ["llama-3.3-70b-versatile"]
 }
 ```
@@ -976,7 +976,7 @@ autocompletado del editor de estrategias.
 ## Decisiones (`/typesafe/v1`)
 
 Pasarela compatible con TypeSafe System One. Mismo formato de transmisión que `api.typesafe.ai`,
-así que el SDK oficial funciona contra FreeAI cambiando solo la URL base
+así que el SDK oficial funciona contra Fontana cambiando solo la URL base
 (`https://<freeai>/typesafe`). Los conceptos (cadena, equivalencia, controles) se
 explican en [DECISIONS.es.md](DECISIONS.es.md). Los errores son siempre `{"detail": ...}`.
 
@@ -1040,7 +1040,7 @@ Errores:
 {
   "models": [
     {"name": "jev-1.14", "description": "Modelo de decisión jev-1.14.", "release_date": "2026-09-15"},
-    {"name": "freeai", "description": "Modelo principal configurado en FreeAI.", "release_date": "2026-09-15"},
+    {"name": "freeai", "description": "Modelo principal configurado en Fontana.", "release_date": "2026-09-15"},
     {"name": "freeai-decide", "description": "Alias de freeai.", "release_date": "2026-09-15"}
   ]
 }

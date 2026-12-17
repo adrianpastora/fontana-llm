@@ -2,7 +2,7 @@
 
 # Operaciones
 
-> Cómo ejecutar, observar, respaldar y recuperar FreeAI en producción.
+> Cómo ejecutar, observar, respaldar y recuperar Fontana en producción.
 
 ## 1. Modos de despliegue
 
@@ -67,7 +67,7 @@ docker compose --profile observability up --build
 ```
 
 Añade dos contenedores más: `prometheus:v2.54.1` y `grafana:11.2.2`. Grafana
-viene aprovisionado con un datasource de Prometheus y el dashboard **FreeAI —
+viene aprovisionado con un datasource de Prometheus y el dashboard **Fontana —
 Overview**. Consulta el [§ 3](#3-observabilidad) para más detalles.
 
 Las credenciales por defecto de Grafana son `admin / admin`. Cámbialas con
@@ -258,7 +258,7 @@ etiquetas.
 
 ### 3.3 Dashboard de Grafana
 
-Dashboard incluido: **FreeAI — Overview** ([deploy/grafana/dashboards/freeai-overview.json](../deploy/grafana/dashboards/freeai-overview.json)).
+Dashboard incluido: **Fontana — Overview** ([deploy/grafana/dashboards/freeai-overview.json](../deploy/grafana/dashboards/freeai-overview.json)).
 Solo está disponible con el perfil `observability`.
 
 Paneles:
@@ -405,7 +405,7 @@ y vuelve a introducir las claves desde la interfaz.
 
 ## 5. Ejecutar detrás de un proxy inverso
 
-Configuración típica: FreeAI enlazado a `127.0.0.1:8000`, con nginx/traefik
+Configuración típica: Fontana enlazado a `127.0.0.1:8000`, con nginx/traefik
 terminando TLS por delante.
 
 **nginx:**
@@ -482,7 +482,7 @@ Normalmente es un problema de buffering del proxy. Comprueba:
   no sean HTML
 - traefik: el middleware `buffering` no está activo en esta ruta
 
-Verifícalo llamando a FreeAI directamente, sin pasar por el proxy: si el stream
+Verifícalo llamando a Fontana directamente, sin pasar por el proxy: si el stream
 va bien así, el problema es el proxy.
 
 ### «no provider configured/available» en todas las peticiones
@@ -529,7 +529,7 @@ FROM provider_stats WHERE user_id = 1 ORDER BY provider_name;
 
 Si `consecutive_failures` sube rápido en un proveedor, el proveedor está
 realmente degradado. Si sube rápido en **todos**, el problema probablemente está
-en el lado del cliente (payloads incorrectos, red entre el cliente y FreeAI).
+en el lado del cliente (payloads incorrectos, red entre el cliente y Fontana).
 Ajusta las columnas `app_config.circuit_breaker_*`: consulta
 [API.es.md § Fallback robustness tunables](API.es.md#ajustes-de-robustez-del-respaldo-app_config).
 
@@ -548,7 +548,7 @@ es la mejor señal de alerta temprana: una alerta con
 
 ### Streams que parecen atascados a mitad de la respuesta
 
-FreeAI añade un **timeout de inactividad** a los streams de los proveedores (por
+Fontana añade un **timeout de inactividad** a los streams de los proveedores (por
 defecto 45 s sin ningún chunk). Si un proveedor acepta la petición pero nunca
 envía bytes, el orquestador lanza `NETWORK` y pasa al respaldo, **salvo** que
 ya se hayan enviado bytes, en cuyo caso el stream se aborta junto con el

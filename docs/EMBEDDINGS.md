@@ -36,7 +36,7 @@ with `preferred_provider`.
 ### ⚠ Only these model names are valid
 
 The `model` field must match a model the chosen upstream provider actually
-serves. FreeAI does **not** translate OpenAI-style model names
+serves. Fontana does **not** translate OpenAI-style model names
 (`text-embedding-3-small`, `text-embedding-3-large`, `text-embedding-ada-002`)
 into native ones — it passes them through as-is, and the upstream provider
 replies with `400 invalid model`.
@@ -57,7 +57,7 @@ This will **not** work even if you have an OpenAI key configured elsewhere:
 
 If your client hardcodes OpenAI model names, either:
 1. Omit the `model` field (recommended for new code), or
-2. Map the OpenAI names to native ones in your client before calling FreeAI.
+2. Map the OpenAI names to native ones in your client before calling Fontana.
 
 Why only these two today? They are the providers already integrated in the
 catalog that expose embeddings on their free tier. Groq's free tier is
@@ -113,7 +113,7 @@ and curl / OpenAI SDK examples. Quick shape:
   "fallback": true
 }
 
-// response (OpenAI-compatible + FreeAI extensions)
+// response (OpenAI-compatible + Fontana extensions)
 {
   "object": "list",
   "data": [
@@ -121,9 +121,9 @@ and curl / OpenAI SDK examples. Quick shape:
     {"object": "embedding", "index": 1, "embedding": [...]}
   ],
   "model": "mistral-embed",
-  "provider": "mistral",                   // FreeAI extension
+  "provider": "mistral",                   // Fontana extension
   "usage": {"prompt_tokens": 14, "total_tokens": 14},
-  "fallback_position": 1                   // FreeAI extension
+  "fallback_position": 1                   // Fontana extension
 }
 ```
 

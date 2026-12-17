@@ -3,7 +3,7 @@ English | [Español](DECISIONS.es.md)
 # Decision models
 
 > TypeSafe System One compatible decision endpoint behind the same quota,
-> fallback and analytics pipeline as the rest of FreeAI. See
+> fallback and analytics pipeline as the rest of Fontana. See
 > [docs/API.md § Decisions](API.md#decisions-typesafev1) for the HTTP
 > reference and [docs/API.md § Admin — decisions](API.md#admin--decisions-apidecisions)
 > for the panel API. This page covers the conceptual model, provider
@@ -18,25 +18,25 @@ with numbers between 0 and 1. The TypeSafe System One API
 (string, object or array) and a set of `questions`, and you get back one
 answer per question with its probabilities.
 
-FreeAI serves that same wire format and adds three things on top:
+Fontana serves that same wire format and adds three things on top:
 
 1. **Several providers behind one endpoint**, with per-user keys, quotas,
    quarantine and fallback, like chat and embeddings.
 2. **A chain of models.** The first model is the *principal*; the rest are
    *backups* that can answer when the principal has no quota or fails.
 3. **Equivalence maps.** Every model has its own scale, so a backup's number
-   is only used after FreeAI has measured, per question, what it means on the
+   is only used after Fontana has measured, per question, what it means on the
    principal's scale and you have approved it.
 
 Decisions have their own quota counters (`kind = 'decision'`), so decision
 traffic through OpenRouter does not spend the 50 daily requests of the chat
 `:free` models, and a quarantine on one kind does not stop the other.
 
-### Pointing the TypeSafe SDK at FreeAI
+### Pointing the TypeSafe SDK at Fontana
 
 The compatible API lives under the `/typesafe` prefix, because
 `GET /v1/models` is already taken by the OpenAI format. Change only the base
-URL of the SDK and use a FreeAI client key (`fai_...`, the same as for
+URL of the SDK and use a Fontana client key (`fai_...`, the same as for
 `/v1/*`) instead of a TypeSafe key:
 
 ```
@@ -96,7 +96,7 @@ Notes:
   that do not support images are skipped for a request with `assets`. Today
   that means such a request is skipped by every route and ends in a 503 whose
   `attempts` say "the model does not accept images".
-- Liquid: the catalog does not model the $2 credit as a balance. FreeAI treats
+- Liquid: the catalog does not model the $2 credit as a balance. Fontana treats
   Liquid routes as free (so they can enter automatic choices and shadow
   sampling) and has no way to know when the credit is gone: when it is, calls
   fail like any other provider error and the route goes to quarantine. The
@@ -136,7 +136,7 @@ reporting for example "key is valid, model clef-flash answers".
    encrypted next to the key (`user_providers.extra_encrypted`).
 
 Cloudflare counts in Neurons, not requests: 10,000 per day, shared between
-models, with the day cut at 00:00 UTC. FreeAI estimates the cost from the
+models, with the day cut at 00:00 UTC. Fontana estimates the cost from the
 input size (`clef-flash` 3,455 Neurons per million input tokens, `clef`
 21,818) and reserves it atomically before the call, then adjusts to the real
 usage. A request that would go over the budget skips Cloudflare and tries the
@@ -179,10 +179,10 @@ Each entry may restrict its routes with `providers` (for example only
 `["cloudflare"]`).
 
 Edit it in **Providers > DECISION > CHAIN** or with `PUT /api/decisions/settings`.
-FreeAI validates that every model is known, that no model is repeated and that
+Fontana validates that every model is known, that no model is repeated and that
 each has at least one route with a key you configured.
 
-**Automatic default.** If you never configured a chain, FreeAI uses a
+**Automatic default.** If you never configured a chain, Fontana uses a
 single-model chain: the first model in the catalog order for which you have a
 keyed **free** route with no data-use notice. A paid-only model, or one whose
 only keyed free routes carry a data-use notice (such as
@@ -233,10 +233,10 @@ model and 0.55 from another. Using the second model's number as if it were the
 first's would change your thresholds silently.
 
 > Jev says 0.40 and Clef says 0.55 for the same offer. After seeing 412 cases,
-> FreeAI knows that Clef's 0.55 is equivalent to Jev's 0.40. When Jev runs out
+> Fontana knows that Clef's 0.55 is equivalent to Jev's 0.40. When Jev runs out
 > of quota, Clef answers and you receive 0.40, flagged as "converted".
 
-That is the example shown at the top of the panel tab. In FreeAI terms:
+That is the example shown at the top of the panel tab. In Fontana terms:
 
 - **Question fingerprint.** An equivalence is only valid for the question it
   was fitted on. The fingerprint is `sha256` of the canonical JSON of
@@ -415,7 +415,7 @@ It still works when you choose it by hand.
 
 **Shadow.** After a good answer from the **principal** (with at least one
 backup in your **configured** chain, so the automatic default never samples,
-and no `assets`), FreeAI may enqueue a copy of the request
+and no `assets`), Fontana may enqueue a copy of the request
 to collect samples from the backups. For each backup, independently:
 
 - while that backup has fewer than `shadow_target` samples (default 500) for

@@ -1,10 +1,10 @@
-# Cerebras Inference API — Referencia para FreeAI
+# Cerebras Inference API — Referencia para Fontana
 
 > **Fecha de captura:** 2026-05-13
 > **Propósito:** Documento de referencia exhaustivo de la API de Cerebras Inference, con énfasis en la **capa gratuita**.
 > **Estado: RETIRADO en 0.12.0.** El 16 de julio de 2026 Cerebras eliminó la
 > capa gratuita permanente (ahora solo hay una prueba de $5 durante 30 días que
-> exige un método de pago), así que el adaptador se quitó de FreeAI. Esta página
+> exige un método de pago), así que el adaptador se quitó de Fontana. Esta página
 > se conserva solo como referencia histórica; la información de la capa
 > gratuita de más abajo **ya no es válida**.
 
@@ -14,9 +14,9 @@
 
 **Cerebras Inference** es un servicio de inferencia LLM operado por Cerebras Systems sobre sus propios chips Wafer-Scale Engine (WSE). El argumento de venta principal es velocidad: throughputs de **1.000 a 3.000 tokens/segundo** según modelo, frente a los 50–200 t/s típicos de proveedores GPU.
 
-### Por qué interesa a FreeAI
+### Por qué interesa a Fontana
 
-1. **Free tier real, no trial.** 1.000.000 de tokens/día por modelo, **sin caducidad y sin tarjeta de crédito**. Esto encaja con la propuesta de FreeAI de exponer un orquestador "free-first" a usuarios sin claves propias.
+1. **Free tier real, no trial.** 1.000.000 de tokens/día por modelo, **sin caducidad y sin tarjeta de crédito**. Esto encaja con la propuesta de Fontana de exponer un orquestador "free-first" a usuarios sin claves propias.
 2. **Compatibilidad con SDK de OpenAI.** El endpoint habla el mismo protocolo, así que se puede integrar reutilizando el `OpenAICompatibleProvider` existente en el repo.
 3. **Modelos abiertos competitivos.** `gpt-oss-120b` (OpenAI open-source), `qwen-3-235b`, `zai-glm-4.7`. Razonamiento, tool calling y structured output soportados.
 
@@ -63,7 +63,7 @@ setx CEREBRAS_API_KEY "csk-..."
 | `qwen-3-235b-a22b-instruct-2507` | 235 B (22 B activos) | 131 K | ~1.400 t/s | **Preview** | ⚠️ **Deprecación 2026-05-27.** |
 | `zai-glm-4.7` | 355 B | 131 K | ~1.000 t/s | **Preview** | Razonamiento. Rate limit reducido en free (10 RPM). |
 
-> Cerebras advierte explícitamente que **los modelos en Preview no están pensados para producción**. Para FreeAI conviene marcarlos con un flag `preview: true` en el catálogo de modelos para no exponerlos por defecto.
+> Cerebras advierte explícitamente que **los modelos en Preview no están pensados para producción**. Para Fontana conviene marcarlos con un flag `preview: true` en el catálogo de modelos para no exponerlos por defecto.
 
 **Otras familias** (Llama 3.3 70B, Llama 4 Scout, DeepSeek R1) aparecen mencionadas en blogs/marketing y en algunos endpoints dedicados, pero la lista oficial de modelos auto-servicio actual (2026-05-13) son los cuatro de arriba.
 
@@ -106,7 +106,7 @@ Precios blended (input+output, ratio 3:1 según Artificial Analysis): **rango $0
 
 - Cola dedicada, soporte con SLA, fine-tuning, pesos custom.
 - Rate limits negociados.
-- Fuera del scope inicial de FreeAI.
+- Fuera del scope inicial de Fontana.
 
 ### 4.4 Otros productos (no API)
 
@@ -251,7 +251,7 @@ Cada respuesta incluye estos headers (visibles con `curl --verbose`):
 - `x-ratelimit-reset-tokens-minute` (segundos hasta reset)
 - `x-ratelimit-reset-requests-day` (segundos hasta reset)
 
-Para FreeAI conviene loguear estos headers por request y exponerlos en el dashboard de uso.
+Para Fontana conviene loguear estos headers por request y exponerlos en el dashboard de uso.
 
 ---
 
@@ -269,7 +269,7 @@ Para FreeAI conviene loguear estos headers por request y exponerlos en el dashbo
 | 429 | Rate limit | **Reintentar** respetando `retry-after` y `x-ratelimit-reset-*`. |
 | 500 / 502 / 503 / 504 | Error transitorio | Backoff exponencial con jitter. Máx 3 reintentos. |
 
-**Estrategia para FreeAI**
+**Estrategia para Fontana**
 
 - Backoff exponencial con jitter: `base = 1s`, `max = 30s`, `factor = 2`, jitter `±20%`.
 - Máximo 3 reintentos para 429/5xx.
@@ -315,7 +315,7 @@ resp = client.chat.completions.create(
 print(resp.choices[0].message.content)
 ```
 
-### 8.3 Python — SDK de OpenAI (drop-in, el más relevante para FreeAI)
+### 8.3 Python — SDK de OpenAI (drop-in, el más relevante para Fontana)
 
 ```python
 import os
@@ -431,7 +431,7 @@ print("reset tokens/min (s):", r.headers.get("x-ratelimit-reset-tokens-minute"))
 
 ---
 
-## 9. Integración en FreeAI — mapa para la skill
+## 9. Integración en Fontana — mapa para la skill
 
 ### 9.1 Patrón de provider en el repo
 
@@ -452,7 +452,7 @@ print("reset tokens/min (s):", r.headers.get("x-ratelimit-reset-tokens-minute"))
 | d | `backend/app/providers/known_models.py` | Registrar los 4 modelos con `context_window`, `max_output`, capabilities, y flags `preview` / `deprecation_date` cuando aplique. |
 | e | `backend/app/settings.py` *(opcional)* | Leer `CEREBRAS_API_KEY` del entorno para seed inicial. |
 
-### 9.3 Consideraciones específicas de FreeAI
+### 9.3 Consideraciones específicas de Fontana
 
 - **Cifrado de keys:** automático si se sigue el patrón. Las keys viven en `user_providers`, cifradas con Fernet, con override COALESCE catálogo→usuario.
 - **Default free-friendly:** el free tier de Cerebras (1 M tokens/día, sin tarjeta) es **excelente** como provider por defecto para usuarios anónimos o sin clave propia. Considerar `gpt-oss-120b` como `default_model` del provider.

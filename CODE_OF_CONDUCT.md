@@ -2,7 +2,7 @@ English | [Español](CODE_OF_CONDUCT.es.md)
 
 # Code of Conduct
 
-FreeAI is a small open-source project. We want issues, pull requests, and
+Fontana is a small open-source project. We want issues, pull requests, and
 discussions to be a place where anyone can show up and contribute without
 having to grow a thick skin first.
 
@@ -35,4 +35,4 @@ and removed if they don't.
 ## Scope
 
 This applies to issues, pull requests, discussions, and any other space
-where you're representing or interacting with the FreeAI project.
+where you're representing or interacting with the Fontana project.

@@ -1,8 +1,8 @@
 English | [Español](CONTRIBUTING.es.md)
 
-# Contributing to FreeAI
+# Contributing to Fontana
 
-Thanks for taking a look. FreeAI is small and opinionated — contributions
+Thanks for taking a look. Fontana is small and opinionated — contributions
 are welcome, but please read this before opening a PR so we can avoid
 churn.
 

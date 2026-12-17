@@ -2,7 +2,7 @@
 
 # Código de conducta
 
-FreeAI es un proyecto de código abierto pequeño. Queremos que los issues, los pull requests y
+Fontana es un proyecto de código abierto pequeño. Queremos que los issues, los pull requests y
 las discusiones sean un lugar al que cualquiera pueda llegar y contribuir sin
 tener que hacerse antes una piel dura.
 
@@ -35,4 +35,4 @@ y se le expulsará si no lo hace.
 ## Alcance
 
 Esto se aplica a los issues, los pull requests, las discusiones y cualquier otro espacio
-en el que representes al proyecto FreeAI o interactúes con él.
+en el que representes al proyecto Fontana o interactúes con él.

@@ -51,7 +51,7 @@ hostname). With a pull-based deploy, nothing has to reach in:
 
 1. Every pushed `v*` tag runs `release-branch.yml`, which points the
    **`release`** branch at that tag.
-2. In Portainer, open the FreeAI stack, then **Editor / Git** settings:
+2. In Portainer, open the Fontana stack, then **Editor / Git** settings:
    - Repository reference: `refs/heads/release`
    - **GitOps updates**: on, mechanism **Polling**, interval `5m`
    - Enable **Re-pull image and redeploy** / **Force redeployment** so the

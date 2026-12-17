@@ -38,7 +38,7 @@ cada petición con `preferred_provider`.
 ### ⚠ Solo son válidos estos nombres de modelo
 
 El campo `model` debe coincidir con un modelo que el proveedor elegido sirva de
-verdad. FreeAI **no** traduce los nombres de modelo al estilo OpenAI
+verdad. Fontana **no** traduce los nombres de modelo al estilo OpenAI
 (`text-embedding-3-small`, `text-embedding-3-large`, `text-embedding-ada-002`)
 a los nativos: los pasa tal cual, y el proveedor responde con
 `400 invalid model`.
@@ -60,7 +60,7 @@ OpenAI:
 
 Si tu cliente tiene fijados nombres de modelo de OpenAI, tienes dos opciones:
 1. Omitir el campo `model` (lo recomendado para código nuevo), o
-2. Traducir los nombres de OpenAI a los nativos en tu cliente antes de llamar a FreeAI.
+2. Traducir los nombres de OpenAI a los nativos en tu cliente antes de llamar a Fontana.
 
 ¿Por qué solo estos dos hoy? Son los proveedores ya integrados en el catálogo
 que ofrecen embeddings en su capa gratuita. La capa gratuita de Groq es solo
@@ -118,7 +118,7 @@ ejemplos con curl / SDK de OpenAI. Forma resumida:
   "fallback": true
 }
 
-// response (OpenAI-compatible + FreeAI extensions)
+// response (OpenAI-compatible + Fontana extensions)
 {
   "object": "list",
   "data": [
@@ -126,9 +126,9 @@ ejemplos con curl / SDK de OpenAI. Forma resumida:
     {"object": "embedding", "index": 1, "embedding": [...]}
   ],
   "model": "mistral-embed",
-  "provider": "mistral",                   // FreeAI extension
+  "provider": "mistral",                   // Fontana extension
   "usage": {"prompt_tokens": 14, "total_tokens": 14},
-  "fallback_position": 1                   // FreeAI extension
+  "fallback_position": 1                   // Fontana extension
 }
 ```
 

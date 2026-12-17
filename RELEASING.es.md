@@ -51,7 +51,7 @@ host público). Con un despliegue por pull, nada tiene que entrar desde fuera:
 
 1. Cada etiqueta `v*` que se sube ejecuta `release-branch.yml`, que apunta la
    rama **`release`** a esa etiqueta.
-2. En Portainer, abre el stack de FreeAI y entra en los ajustes
+2. En Portainer, abre el stack de Fontana y entra en los ajustes
    **Editor / Git**:
    - Repository reference: `refs/heads/release`
    - **GitOps updates**: activado, mecanismo **Polling**, intervalo `5m`
