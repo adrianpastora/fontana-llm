@@ -49,3 +49,19 @@ def test_identifier_counts(brand):
     assert c["X-FreeAI-Decision"] == 1
     assert c['"freeai"'] == 1
     assert "FreeAI" not in c
+
+
+def test_report_survives_a_console_that_cannot_encode_the_line(brand, tmp_path, monkeypatch):
+    # Windows consoles default to cp1252; a hit line with a box-drawing
+    # character must still print instead of raising UnicodeEncodeError.
+    import io
+    import sys
+
+    (tmp_path / "doc.md").write_text("│ FreeAI table\n", encoding="utf-8")
+    monkeypatch.setattr(brand, "ROOT", tmp_path)
+    monkeypatch.setattr(brand, "_files", lambda paths: ["doc.md"])
+    raw = io.BytesIO()
+    monkeypatch.setattr(sys, "stdout", io.TextIOWrapper(raw, encoding="cp1252"))
+    assert brand.main(["doc.md"]) == 1
+    sys.stdout.flush()
+    assert b"doc.md:1:" in raw.getvalue()

@@ -88,6 +88,10 @@ def check_identifiers(rev: str) -> int:
 
 
 def main(argv: list[str]) -> int:
+    # A Windows console (cp1252) cannot print every character a hit line
+    # may hold; replace those instead of crashing mid-report.
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(errors="replace")
     if argv[:1] == ["--identifiers"]:
         if len(argv) != 2:
             print("usage: check_brand.py --identifiers REV", file=sys.stderr)
