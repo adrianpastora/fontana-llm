@@ -20,6 +20,8 @@ def brand():
     "handled by FreeAI.",
     "FreeAI's gateway",
     "FREE.AI",
+    "The FreeAI-only fields",
+    "a non-FreeAI client",
 ])
 def test_prose_is_found(brand, text):
     assert brand.find_hits(text) == [1]
@@ -65,3 +67,9 @@ def test_report_survives_a_console_that_cannot_encode_the_line(brand, tmp_path, 
     assert brand.main(["doc.md"]) == 1
     sys.stdout.flush()
     assert b"doc.md:1:" in raw.getvalue()
+
+
+def test_identifiers_refuse_an_unknown_revision(brand, capsys):
+    # A base that does not resolve must not read as "nothing was lost".
+    assert brand.main(["--identifiers", "no-such-revision-xyz"]) == 2
+    assert "no-such-revision-xyz" in capsys.readouterr().err

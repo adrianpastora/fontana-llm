@@ -1,4 +1,4 @@
-"""Virtual model registry — maps FreeAI-branded model names to strategies.
+"""Virtual model registry — maps Fontana-branded model names to strategies.
 
 Clients see model names like ``freeai-auto``, ``freeai-fast``, etc. in
 ``GET /v1/models``. When a request arrives with one of those names in the

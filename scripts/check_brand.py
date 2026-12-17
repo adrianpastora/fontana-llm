@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-_PROSE = re.compile(r"(?<![.\w-])(FreeAI(?![\w-]|\.\w)|FREE\.AI)")
+_PROSE = re.compile(r"(?<![.\w])(?<!X-)(FreeAI(?!\w|\.\w)|FREE\.AI)")
 _EXEMPT_LINE = ("formerly FreeAI", "antes FreeAI")
 _EXCLUDED = ("docs/superpowers/", "CHANGELOG.md", "scripts/check_brand.py",
              "backend/tests/test_check_brand.py")
@@ -76,6 +76,11 @@ def _grep_counts(rev: str | None) -> Counter:
 
 
 def check_identifiers(rev: str) -> int:
+    probe = subprocess.run(["git", "rev-parse", "--verify", "--quiet", f"{rev}^{{commit}}"],
+                           cwd=ROOT, capture_output=True, text=True)
+    if probe.returncode != 0:
+        print(f"unknown revision: {rev}", file=sys.stderr)
+        return 2
     before, now = _grep_counts(rev), _grep_counts(None)
     lost = {k: (v, now.get(k, 0)) for k, v in before.items() if now.get(k, 0) < v}
     for k, (b, n) in sorted(lost.items()):

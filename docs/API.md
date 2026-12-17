@@ -156,7 +156,7 @@ ones it doesn't understand. `tool_calls` in assistant messages and
 }
 ```
 
-The FreeAI-only fields (`provider`, `strategy_used`, `latency_ms`, `fallback_chain`) don't
+The Fontana-only fields (`provider`, `strategy_used`, `latency_ms`, `fallback_chain`) don't
 exist in the OpenAI spec but are safe for any reasonable client — they're just extra keys.
 
 **Streaming response:**
