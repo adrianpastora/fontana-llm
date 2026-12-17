@@ -1,4 +1,4 @@
-// FreeAI control room — talks to FastAPI backend at API_BASE
+// Fontana control room — talks to FastAPI backend at API_BASE
 // Local dev: frontend on any port → backend on :8000
 // Production: reverse proxy serves both frontend and API on the same origin
 const _isLocal = window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1";
@@ -821,8 +821,8 @@ const PROVIDER_GUIDES = {
     steps: [
       "Go to <a href=\"https://console.groq.com/signup\" target=\"_blank\" rel=\"noopener\">console.groq.com/signup</a> and create an account (Google/GitHub work).",
       "Once in, open <strong>API Keys</strong> from the left sidebar.",
-      "Click <strong>Create API Key</strong>, name it (e.g. \"FreeAI\") and copy the generated key.",
-      "Paste the key into the <em>API KEY</em> field on the Groq card in FreeAI and click <strong>SAVE</strong>."
+      "Click <strong>Create API Key</strong>, name it (e.g. \"Fontana\") and copy the generated key.",
+      "Paste the key into the <em>API KEY</em> field on the Groq card in Fontana and click <strong>SAVE</strong>."
     ]
   },
   gemini: {
@@ -834,7 +834,7 @@ const PROVIDER_GUIDES = {
       "Go to <a href=\"https://aistudio.google.com/apikey\" target=\"_blank\" rel=\"noopener\">aistudio.google.com/apikey</a> and sign in with your Google account.",
       "Click <strong>Create API Key</strong> and pick a Google Cloud project (one is created automatically if you don't have any).",
       "Copy the generated API key.",
-      "Paste the key into the <em>API KEY</em> field on the Gemini card in FreeAI and click <strong>SAVE</strong>."
+      "Paste the key into the <em>API KEY</em> field on the Gemini card in Fontana and click <strong>SAVE</strong>."
     ]
   },
   mistral: {
@@ -846,7 +846,7 @@ const PROVIDER_GUIDES = {
       "Go to <a href=\"https://console.mistral.ai/\" target=\"_blank\" rel=\"noopener\">console.mistral.ai</a> and create an account.",
       "From the dashboard, open <strong>API Keys</strong> in the sidebar.",
       "Click <strong>Create new key</strong>, name it, and copy the key.",
-      "Paste the key into the <em>API KEY</em> field on the Mistral card in FreeAI and click <strong>SAVE</strong>."
+      "Paste the key into the <em>API KEY</em> field on the Mistral card in Fontana and click <strong>SAVE</strong>."
     ]
   },
   openrouter: {
@@ -858,8 +858,8 @@ const PROVIDER_GUIDES = {
       "Go to <a href=\"https://openrouter.ai/\" target=\"_blank\" rel=\"noopener\">openrouter.ai</a> and sign up (Google/GitHub work).",
       "Open <strong>Keys</strong> in your profile (<a href=\"https://openrouter.ai/keys\" target=\"_blank\" rel=\"noopener\">openrouter.ai/keys</a>).",
       "Click <strong>Create Key</strong>, name it, and copy the key (starts with <code>sk-or-</code>).",
-      "Paste the key into the <em>API KEY</em> field on the OpenRouter card in FreeAI and click <strong>SAVE</strong>.",
-      "<strong>Note:</strong> FreeAI uses models with the <code>:free</code> suffix. You don't need to add credits."
+      "Paste the key into the <em>API KEY</em> field on the OpenRouter card in Fontana and click <strong>SAVE</strong>.",
+      "<strong>Note:</strong> Fontana uses models with the <code>:free</code> suffix. You don't need to add credits."
     ]
   },
   cohere: {
@@ -871,7 +871,7 @@ const PROVIDER_GUIDES = {
       "Go to <a href=\"https://dashboard.cohere.com/welcome/register\" target=\"_blank\" rel=\"noopener\">dashboard.cohere.com</a> and create an account.",
       "From the dashboard, open <strong>API Keys</strong> in the sidebar.",
       "A <strong>Trial key</strong> is already generated for you. If you need a new one, click <strong>+ New Trial key</strong>.",
-      "Copy the key and paste it into the <em>API KEY</em> field on the Cohere card in FreeAI. Click <strong>SAVE</strong>."
+      "Copy the key and paste it into the <em>API KEY</em> field on the Cohere card in Fontana. Click <strong>SAVE</strong>."
     ]
   },
   cloudflare: {
@@ -941,7 +941,7 @@ const PROVIDER_GUIDES = {
       "Go to <a href=\"https://build.nvidia.com/\" target=\"_blank\" rel=\"noopener\">build.nvidia.com</a> and sign in (joins the free NVIDIA Developer Program).",
       "Open any model page and click <strong>Get API Key</strong> (or go to your profile → <strong>API Keys</strong>).",
       "Generate the key and copy it (starts with <code>nvapi-</code>).",
-      "Paste the key into the <em>API KEY</em> field on the NVIDIA card in FreeAI and click <strong>SAVE</strong>."
+      "Paste the key into the <em>API KEY</em> field on the NVIDIA card in Fontana and click <strong>SAVE</strong>."
     ]
   }
 };
@@ -1286,7 +1286,7 @@ function _pwRenderSummary(body) {
       <div class="pw__all-done">
         <div class="pw__all-done-icon">◆</div>
         <div class="pw__all-done-text">All providers configured</div>
-        <div class="pw__all-done-sub">${configured} / ${_pwProviderOrder.length} providers have an API key — FreeAI will route your requests automatically.</div>
+        <div class="pw__all-done-sub">${configured} / ${_pwProviderOrder.length} providers have an API key — Fontana will route your requests automatically.</div>
       </div>
     `;
   } else {

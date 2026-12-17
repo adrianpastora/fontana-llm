@@ -1,4 +1,4 @@
-// FreeAI decision providers: the DECISION type of the Providers tab.
+// Fontana decision providers: the DECISION type of the Providers tab.
 // Loaded after app.js and charts.js; uses window.FreeAI.
 // Every server string reaches the DOM through textContent (the `h` helper), never innerHTML.
 (function () {

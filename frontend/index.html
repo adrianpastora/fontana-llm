@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>FreeAI // Orchestrator Control</title>
+<title>Fontana // Orchestrator Control</title>
 <meta name="description" content="A single OpenAI-compatible endpoint that orchestrates multiple free-tier AI providers with smart routing, fallback, rate limiting, and multimodal vision." />
 <meta name="theme-color" content="#16140f" />
 <meta property="og:type" content="website" />
-<meta property="og:title" content="FreeAI — Multi-provider AI orchestrator" />
+<meta property="og:title" content="Fontana — Multi-provider AI orchestrator" />
 <meta property="og:description" content="Route requests to free-tier AI providers with smart fallback. OpenAI-compatible, open source, self-hosted." />
 <meta name="twitter:card" content="summary" />
-<meta name="twitter:title" content="FreeAI — Multi-provider AI orchestrator" />
+<meta name="twitter:title" content="Fontana — Multi-provider AI orchestrator" />
 <meta name="twitter:description" content="OpenAI-compatible orchestration over free-tier AI providers." />
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -27,10 +27,11 @@
   <div class="masthead__brand">
     <div class="brand-mark">
       <span class="brand-mark__bracket">[</span>
-      <span class="brand-mark__core">FREE.AI</span>
+      <span class="brand-mark__core">FONTANA</span>
       <span class="brand-mark__bracket">]</span>
     </div>
     <div class="brand-meta">
+      <span class="brand-meta__line">BY&nbsp;DATANODEX</span>
       <span class="brand-meta__line">ORCHESTRATOR&nbsp;CONTROL</span>
       <span class="brand-meta__line">v0.16.2&nbsp;//&nbsp;<span id="systemDate"></span></span>
     </div>
@@ -133,7 +134,7 @@
         <input type="password" id="loginBootstrapToken" placeholder="from server logs (first admin only)" autocomplete="off" />
         <button type="button" class="ghost-button ghost-button--small setup-toggle" data-target="loginBootstrapToken" aria-label="Show or hide token">SHOW</button>
       </div>
-      <small class="field__hint">Same one-time value as the <code>FreeAI bootstrap token</code> banner.</small>
+      <small class="field__hint">Same one-time value as the <code>Fontana bootstrap token</code> banner.</small>
     </div>
     <div id="loginError" class="modal-error" hidden></div>
     <div class="modal__actions">
@@ -237,7 +238,7 @@
     <div id="setupForm">
       <p class="setup-intro">
         This is the <strong>first time</strong> someone is connecting to this
-        FreeAI. Pick an <strong>admin token</strong> (min. 12 chars) and,
+        Fontana. Pick an <strong>admin token</strong> (min. 12 chars) and,
         optionally, paste your provider API keys. The admin token is stored
         as a <strong>bcrypt hash</strong>; provider keys are
         <strong>encrypted at rest</strong> with the same scheme you'd use
@@ -251,7 +252,7 @@
         </div>
         <small class="field__hint">
           Look for a line in your container logs starting with
-          <code>FreeAI bootstrap token</code>. It is consumed when this form is submitted.
+          <code>Fontana bootstrap token</code>. It is consumed when this form is submitted.
         </small>
       </label>
       <label class="field">
@@ -455,7 +456,7 @@
 
     <div class="kind-view" id="kindViewChat" role="tabpanel" aria-labelledby="kindTabChat" data-kind-view="chat">
       <p class="panel__lede">
-        Six free-tier endpoints stand by. Drop in API keys, weight your favorites, and FreeAI routes
+        Six free-tier endpoints stand by. Drop in API keys, weight your favorites, and Fontana routes
         every prompt to whoever has the right capability and the most headroom left in their daily quota.
       </p>
 
@@ -467,10 +468,10 @@
         <h3 class="chart-card__title">WHAT&nbsp;IS&nbsp;THIS?</h3>
         <p>A decision model doesn't write text: it answers closed questions (does it pass or not?
           which of these options? what score from 1 to 10?) with numbers between 0 and 1. Every model
-          has its own scale, so one model's 0.55 can mean the same as another's 0.40. That's why FreeAI
+          has its own scale, so one model's 0.55 can mean the same as another's 0.40. That's why Fontana
           measures those equivalences on real cases before trusting a fallback, and only answers with
           an approved one.</p>
-        <blockquote class="dec-explainer__example">Jev says 0.40 and Clef says 0.55 for the same offer. After 412 cases, FreeAI knows Clef's 0.55 equals Jev's 0.40. When Jev runs out of quota, Clef answers and you get 0.40, flagged as "converted".</blockquote>
+        <blockquote class="dec-explainer__example">Jev says 0.40 and Clef says 0.55 for the same offer. After 412 cases, Fontana knows Clef's 0.55 equals Jev's 0.40. When Jev runs out of quota, Clef answers and you get 0.40, flagged as "converted".</blockquote>
       </div>
 
       <div id="decError" class="modal-error" hidden></div>
@@ -769,7 +770,7 @@
       </div>
     </div>
     <p class="panel__lede">
-      Issue API keys for the apps that will call FreeAI. Each client has its own per-minute
+      Issue API keys for the apps that will call Fontana. Each client has its own per-minute
       rate limit. Without at least one client, the server stays in <em>bootstrap</em> mode and
       anyone can hit <code>/v1/chat/completions</code>.
     </p>
@@ -840,7 +841,7 @@
       </div>
     </div>
     <p class="panel__lede">
-      OpenAI-compatible endpoints. Point any client at your FreeAI instance and it works.
+      OpenAI-compatible endpoints. Point any client at your Fontana instance and it works.
       <br>Auth: <code>Authorization: Bearer &lt;fai_...&gt;</code> for <code>/v1/*</code> (created in the Users tab or via <code>POST /api/clients</code>);
       <code>X-Admin-Token</code> or a JWT cookie for admin routes. For the full reference with
       edge cases, see <a href="https://github.com/adrianpastora/FREEAI/blob/main/docs/API.md" target="_blank" rel="noopener">docs/API.md</a>.
@@ -1271,7 +1272,7 @@ freeai_orchestrator_fallbacks_total{from_provider="mistral",to_provider="groq"} 
     <span class="signoff__bracket">]</span>
   </div>
   <div class="signoff__meta">
-    <span>FreeAI&nbsp;//&nbsp;orchestrator&nbsp;//&nbsp;running&nbsp;at&nbsp;<code id="apiBase">http://localhost:8000</code></span>
+    <span>Fontana&nbsp;//&nbsp;orchestrator&nbsp;//&nbsp;running&nbsp;at&nbsp;<code id="apiBase">http://localhost:8000</code></span>
   </div>
 </footer>
 

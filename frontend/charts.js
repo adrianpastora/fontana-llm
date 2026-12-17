@@ -1,4 +1,4 @@
-// FreeAI analytics chart rendering — extracted from app.js for maintainability.
+// Fontana analytics chart rendering — extracted from app.js for maintainability.
 // Pure functions: receive data, write into DOM elements. No state, no fetching.
 
 function escapeSvg(s) {
