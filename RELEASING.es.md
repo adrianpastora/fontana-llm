@@ -37,7 +37,7 @@ entre 4 y 8 minutos.
 Si el despliegue falló (un secreto roto, SSH caído) y quieres reintentarlo:
 
 ```bash
-gh workflow run "Deploy FREEAI (maintainer-personal SSH+Docker)"
+gh workflow run "Deploy Fontana (maintainer-personal SSH+Docker)"
 ```
 
 O usa el botón **Run workflow** de la pestaña Actions.

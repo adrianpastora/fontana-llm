@@ -1,4 +1,4 @@
-name: Deploy FREEAI (maintainer-personal SSH+Docker)
+name: Deploy Fontana (maintainer-personal SSH+Docker)
 
 # ── MAINTAINER-PERSONAL WORKFLOW ─────────────────────────────────────────────
 # This workflow is specific to the maintainer's own VPS deploy. If you forked
@@ -98,7 +98,7 @@ jobs:
           COMPOSE_FILE="$PROJECT_DIR/docker-compose.yml"
 
           echo "=========================================="
-          echo "    FREEAI - Deploy"
+          echo "    FONTANA - Deploy"
           echo "=========================================="
 
           if [ -d "$PROJECT_DIR/.git" ]; then

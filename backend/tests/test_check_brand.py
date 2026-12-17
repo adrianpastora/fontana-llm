@@ -22,6 +22,7 @@ def brand():
     "FREE.AI",
     "The FreeAI-only fields",
     "a non-FreeAI client",
+    "Deploy FREEAI (maintainer-personal SSH+Docker)",
 ])
 def test_prose_is_found(brand, text):
     assert brand.find_hits(text) == [1]

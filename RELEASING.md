@@ -37,7 +37,7 @@ minutes.
 If the deploy failed (broken secret, SSH down) and you want to retry:
 
 ```bash
-gh workflow run "Deploy FREEAI (maintainer-personal SSH+Docker)"
+gh workflow run "Deploy Fontana (maintainer-personal SSH+Docker)"
 ```
 
 Or the **Run workflow** button on the Actions tab.

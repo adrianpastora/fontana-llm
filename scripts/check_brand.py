@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 
-_PROSE = re.compile(r"(?<![.\w])(?<!X-)(FreeAI(?!\w|\.\w)|FREE\.AI)")
+_PROSE = re.compile(r"(?<![.\w])(?<!X-)(FreeAI(?!\w|\.\w)|FREEAI(?!\w)|FREE\.AI)")
 _EXEMPT_LINE = ("formerly FreeAI", "antes FreeAI")
 _EXCLUDED = ("docs/superpowers/", "CHANGELOG.md", "scripts/check_brand.py",
              "backend/tests/test_check_brand.py")
