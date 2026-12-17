@@ -9,7 +9,7 @@ English | [Español](DEVELOPMENT.es.md)
 
 ```bash
 # Clone, get into the repo
-cd Fontana
+cd fontana-llm
 
 # One-shot bring-up (Postgres + Fontana)
 docker compose up --build
@@ -423,7 +423,7 @@ to shoehorn it into OpenAICompatibleProvider.
 ## 9. Project file map at a glance
 
 ```
-Fontana/
+fontana-llm/
 ├── docs/
 │   ├── ARCHITECTURE.md      (layering, flows, decisions)
 │   ├── API.md               (endpoint reference)

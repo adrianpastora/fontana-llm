@@ -9,7 +9,7 @@
 
 ```bash
 # Clone, get into the repo
-cd Fontana
+cd fontana-llm
 
 # One-shot bring-up (Postgres + Fontana)
 docker compose up --build
@@ -444,7 +444,7 @@ to shoehorn it into OpenAICompatibleProvider.
 ## 9. Mapa de archivos del proyecto
 
 ```
-Fontana/
+fontana-llm/
 ├── docs/
 │   ├── ARCHITECTURE.md      (layering, flows, decisions)
 │   ├── API.md               (endpoint reference)

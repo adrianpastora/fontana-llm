@@ -844,7 +844,7 @@
       OpenAI-compatible endpoints. Point any client at your Fontana instance and it works.
       <br>Auth: <code>Authorization: Bearer &lt;fai_...&gt;</code> for <code>/v1/*</code> (created in the Users tab or via <code>POST /api/clients</code>);
       <code>X-Admin-Token</code> or a JWT cookie for admin routes. For the full reference with
-      edge cases, see <a href="https://github.com/adrianpastora/FREEAI/blob/main/docs/API.md" target="_blank" rel="noopener">docs/API.md</a>.
+      edge cases, see <a href="https://github.com/adrianpastora/fontana-llm/blob/main/docs/API.md" target="_blank" rel="noopener">docs/API.md</a>.
     </p>
 
     <p class="panel__lede">
@@ -1186,7 +1186,7 @@ language: "en"        // optional (ISO 639-1)
         </details>
         <p><strong>Admin only.</strong> Lists every routing strategy. Built-ins can be edited but not
         deleted. Custom strategies go via <code>POST /api/strategies</code>.
-        DSL reference: <a href="https://github.com/adrianpastora/FREEAI/blob/main/docs/STRATEGY_DSL.md" target="_blank" rel="noopener">docs/STRATEGY_DSL.md</a>.</p>
+        DSL reference: <a href="https://github.com/adrianpastora/fontana-llm/blob/main/docs/STRATEGY_DSL.md" target="_blank" rel="noopener">docs/STRATEGY_DSL.md</a>.</p>
       </article>
 
       <article class="api-card" id="ep-analytics" data-group="admin">
@@ -1257,7 +1257,7 @@ freeai_orchestrator_fallbacks_total{from_provider="mistral",to_provider="groq"} 
 ...</pre>
         </details>
         <p><strong>Public.</strong> Prometheus exposition format.
-        See <a href="https://github.com/adrianpastora/FREEAI/blob/main/docs/OPERATIONS.md#32-prometheus-metrics" target="_blank" rel="noopener">docs/OPERATIONS.md § 3.2</a>
+        See <a href="https://github.com/adrianpastora/fontana-llm/blob/main/docs/OPERATIONS.md#32-prometheus-metrics" target="_blank" rel="noopener">docs/OPERATIONS.md § 3.2</a>
         for the full metric inventory and the Grafana dashboard bundled under the
         <code>observability</code> docker-compose profile.</p>
       </article>

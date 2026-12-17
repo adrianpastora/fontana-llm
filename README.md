@@ -8,7 +8,7 @@ by Datanodex
 
 Fontana (formerly FreeAI). The API identifiers keep the freeai prefix for compatibility: model aliases (freeai, freeai-auto…), X-FreeAI-* headers, the freeai response block and FREEAI_* environment variables.
 
-[![tests](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml/badge.svg)](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml)
+[![tests](https://github.com/adrianpastora/fontana-llm/actions/workflows/tests.yml/badge.svg)](https://github.com/adrianpastora/fontana-llm/actions/workflows/tests.yml)
 
 The free tiers of Groq, Gemini, NVIDIA NIM, Mistral, OpenRouter and Cohere
 each give you 10–40 requests per minute and a few dozen to a few hundred per
@@ -47,8 +47,8 @@ manual `.env`.
 **1. Clone the repo**
 
 ```bash
-git clone https://github.com/adrianpastora/FREEAI.git
-cd FREEAI
+git clone https://github.com/adrianpastora/fontana-llm.git
+cd fontana-llm
 ```
 
 **2. Start everything**

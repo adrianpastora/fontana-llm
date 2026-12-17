@@ -22,8 +22,8 @@ churn.
 ## Development setup
 
 ```bash
-git clone https://github.com/adrianpastora/FREEAI.git
-cd FREEAI
+git clone https://github.com/adrianpastora/fontana-llm.git
+cd fontana-llm
 
 # Option A — full stack via Docker (easiest)
 docker compose up --build

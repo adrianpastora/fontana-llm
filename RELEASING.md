@@ -27,7 +27,7 @@ git tag -a vX.Y.Z -m "vX.Y.Z — what changes"
 git push origin vX.Y.Z
 ```
 
-Watch the run at https://github.com/adrianpastora/FREEAI/actions. Takes 4–8
+Watch the run at https://github.com/adrianpastora/fontana-llm/actions. Takes 4–8
 minutes.
 
 ---

@@ -8,7 +8,7 @@ by Datanodex
 
 Fontana (antes FreeAI). Los identificadores de la API conservan el prefijo freeai por compatibilidad: alias de modelo (freeai, freeai-auto…), cabeceras X-FreeAI-*, el bloque freeai de la respuesta y las variables de entorno FREEAI_*.
 
-[![tests](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml/badge.svg)](https://github.com/adrianpastora/FREEAI/actions/workflows/tests.yml)
+[![tests](https://github.com/adrianpastora/fontana-llm/actions/workflows/tests.yml/badge.svg)](https://github.com/adrianpastora/fontana-llm/actions/workflows/tests.yml)
 
 Las capas gratuitas de Groq, Gemini, NVIDIA NIM, Mistral, OpenRouter y Cohere
 te dan cada una entre 10 y 40 peticiones por minuto y entre unas pocas decenas y unos pocos cientos
@@ -47,8 +47,8 @@ el plugin Docker Compose v2. Nada más: ni Python, ni Node, ni un
 **1. Clona el repositorio**
 
 ```bash
-git clone https://github.com/adrianpastora/FREEAI.git
-cd FREEAI
+git clone https://github.com/adrianpastora/fontana-llm.git
+cd fontana-llm
 ```
 
 **2. Arranca todo**

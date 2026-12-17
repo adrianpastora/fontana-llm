@@ -32,10 +32,10 @@ authors = [{ name = "Datanodex and Fontana contributors" }]
 dynamic = ["dependencies", "optional-dependencies"]
 
 [project.urls]
-Homepage = "https://github.com/adrianpastora/FREEAI"
-Documentation = "https://github.com/adrianpastora/FREEAI/tree/main/docs"
-Repository = "https://github.com/adrianpastora/FREEAI"
-Issues = "https://github.com/adrianpastora/FREEAI/issues"
+Homepage = "https://github.com/adrianpastora/fontana-llm"
+Documentation = "https://github.com/adrianpastora/fontana-llm/tree/main/docs"
+Repository = "https://github.com/adrianpastora/fontana-llm"
+Issues = "https://github.com/adrianpastora/fontana-llm/issues"
 
 [tool.setuptools.dynamic]
 dependencies = { file = ["requirements.txt"] }

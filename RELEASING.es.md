@@ -27,7 +27,7 @@ git tag -a vX.Y.Z -m "vX.Y.Z — what changes"
 git push origin vX.Y.Z
 ```
 
-Sigue la ejecución en https://github.com/adrianpastora/FREEAI/actions. Tarda
+Sigue la ejecución en https://github.com/adrianpastora/fontana-llm/actions. Tarda
 entre 4 y 8 minutos.
 
 ---
