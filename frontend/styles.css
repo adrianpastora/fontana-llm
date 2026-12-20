@@ -249,15 +249,17 @@ body::before {
   font-size: 28px;
   letter-spacing: -0.02em;
   display: flex;
-  align-items: baseline;
-  gap: 4px;
+  align-items: center;
+  gap: 10px;
+  color: var(--char);
 }
-.brand-mark__bracket {
-  color: var(--amber);
-  font-weight: 400;
-  font-size: 32px;
+/* The drop: outline follows the theme ink via currentColor, jet stays amber. */
+.brand-mark__logo {
+  width: 1.6em;
+  height: 1.6em;
+  flex: none;
 }
-.brand-mark__core { font-style: italic; }
+.brand-mark__core { line-height: 1; }
 
 .brand-meta {
   font-size: 10px;
@@ -2896,7 +2898,6 @@ body.dark .user-usage-row__bar { background: #100e0a; border-color: var(--char-3
     font-size: clamp(24px, 8vw, 36px);
   }
   .brand-mark { font-size: 22px; }
-  .brand-mark__bracket { font-size: 26px; }
 
   /* ── Mobile ribbon → hamburger + drawer ── */
   .ribbon {
