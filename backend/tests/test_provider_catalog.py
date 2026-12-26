@@ -324,5 +324,6 @@ def test_data_use_marked_providers():
     assert CATALOG["cohere"].data_use.policy == "trains_by_default"
     assert CATALOG["nvidia"].data_use.policy == "logged"
     assert data_use_for("openrouter", "nvidia/nemotron-3-super-120b-a12b:free").policy == "logged"
+    assert data_use_for("openrouter", "nvidia/nemotron-3-ultra-550b-a55b:free").policy == "logged"
     for clean in ("groq", "cloudflare", "perplexity", "typesafe", "openrouter", "liquid"):
         assert CATALOG[clean].data_use is None

@@ -69,6 +69,7 @@ jobs:
           cache-dependency-path: |
             backend/requirements.txt
             backend/requirements-dev.txt
+            backend/requirements-sdk.txt
 
       - name: Install dependencies
         working-directory: backend
@@ -86,6 +87,13 @@ jobs:
       - name: Run pytest
         working-directory: backend
         run: pytest -q --tb=short
+
+      - name: Check the official TypeSafe SDK
+        # Last on purpose: the SDK upgrades pydantic past the production pin.
+        working-directory: backend
+        run: |
+          pip install -r requirements-sdk.txt
+          pytest -q --tb=short tests/test_decision_compat_sdk.py
 
       # If you want coverage in CI later: `pytest --cov=app --cov-report=xml`
       # then upload to codecov / artifact. Off by default to keep the run

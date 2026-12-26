@@ -107,6 +107,9 @@ class DecisionOutcome:
     normalized: bool
     fallback_position: int
     attempts: list[Attempt] = field(default_factory=list)
+    # A backup model answered. fallback_position can't tell: with no usable
+    # route for the principal, the first backup is served at position 0.
+    backup: bool = False
 
 
 # ───────────── catalog helpers ─────────────
@@ -518,6 +521,7 @@ async def decide(
         outcome = DecisionOutcome(
             response=response, provider=provider_name, model=response.model,
             normalized=converted, fallback_position=position, attempts=attempts,
+            backup=cand.backup,
         )
         if strategy == "decision":
             await _enqueue_shadow(session, user_id, req, outcome)

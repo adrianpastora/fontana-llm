@@ -3146,7 +3146,7 @@ body.dark .user-usage-row__bar { background: #100e0a; border-color: var(--char-3
 
 /* ── decision provider wizard + paid tag (v0.13.0) ── */
 .tag--paid { border-color: var(--amber); color: var(--amber); }
-/* data-use notice (v0.16.3) */
+/* data-use notice (v0.17.0) */
 .tag--data-use-logged { border-color: var(--amber); color: var(--amber); }
 .tag--data-use-trains_by_default { border-color: var(--rose); color: var(--rose); }
 .data-use-notice {

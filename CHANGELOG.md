@@ -13,6 +13,8 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.17.0] — 2026-12-26
+
 ### Added
 - **Free Nemotron 3.5 Decision route.** `nemotron-3.5-decision-8b` through
   OpenRouter (`nvidia/nemotron-3.5-decision-8b:free`), at no cost with your
@@ -30,6 +32,17 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 - **The automatic decision chain skips routes with a data-use notice.** When
   you have no chain configured, a model counts only if it has a keyed free
   route with no `data_use` notice.
+
+### Fixed
+- **Calibration samples no longer mix up models.** When the principal had no
+  usable route (e.g. its key was removed), the first backup's answer was
+  recorded as the principal's, and that backup could be compared with itself,
+  inflating its agreement. Requests answered by a backup no longer produce
+  samples. Samples already stored are not changed.
+- **Development dependencies install again.** `requirements.txt` and
+  `requirements-dev.txt` conflicted over pydantic, and the pinned
+  pytest-asyncio did not support the project's configuration. The TypeSafe SDK
+  check now has its own `requirements-sdk.txt`.
 
 ## [0.16.2] — 2026-12-16
 
@@ -768,7 +781,8 @@ infrastructure.
 - Drop the legacy "Sprint N shipped" changelog section from README —
   replaced with a themed Status section.
 
-[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.12.0...HEAD
+[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.17.0...HEAD
+[0.17.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.17.0
 [0.12.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.12.0
 [0.11.1]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.11.1
 [0.11.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.11.0

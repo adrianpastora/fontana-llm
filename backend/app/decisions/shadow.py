@@ -85,11 +85,6 @@ def _fingerprints(questions: dict[str, Question]) -> dict[str, str]:
     return out
 
 
-def _principal_answered(outcome: DecisionOutcome, reference_model: str) -> bool:
-    return (outcome.fallback_position == 0
-            or router_core._short_model(outcome.model) == router_core._short_model(reference_model))
-
-
 async def maybe_enqueue_shadow(
     session: AsyncSession, user_id: int, req: DecisionRequest, outcome: DecisionOutcome,
     settings: DecisionSettings, *, rng: Callable[[], float] = random.random,
@@ -99,7 +94,7 @@ async def maybe_enqueue_shadow(
     if len(chain) < 2 or req.assets:
         return None
     reference = (outcome.response.freeai or {}).get("reference_model")
-    if not reference or chain[0].model != reference or not _principal_answered(outcome, reference):
+    if not reference or chain[0].model != reference or outcome.backup:
         return None
     fps = _fingerprints(req.questions)
     if not fps:

@@ -6,10 +6,11 @@ fakes; this checks request shape, typed responses, models and the 503.
 """
 from __future__ import annotations
 
-import httpx2
 import pytest
 import pytest_asyncio
 
+# Optional: see requirements-sdk.txt.
+httpx2 = pytest.importorskip("httpx2")
 pytest.importorskip("typesafe_sdk")
 
 from typesafe_sdk import (  # noqa: E402

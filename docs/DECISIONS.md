@@ -347,7 +347,7 @@ one that really answered, never the one requested.
 | `provider` | The route that answered. |
 | `reference_model` | The principal the request was measured against. |
 | `normalized` | `true` if the answers were converted through maps. |
-| `fallback_position` | How many routes were tried before this one (0 for the principal's first route). |
+| `fallback_position` | How many routes were tried before this one (0 for the first one tried, which is a backup if the principal has no usable route). |
 | `maps` | Per question, the map `version` and `fingerprint` used (empty if not converted). |
 | `raw_answers` | The backup's answers before conversion (`null` if not converted). |
 | `unapproved` | Present and `true` only when `fallback: "any"` let an unapproved backup answer. |

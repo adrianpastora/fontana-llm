@@ -1,0 +1,8 @@
+# Official TypeSafe SDK (docs.typesafe.ai/sdk/python), compatibility oracle for
+# /typesafe. It needs pydantic>=2.12 while requirements.txt pins an older one, so
+# install it AFTER the other two files, never in the same pip command:
+#   pip install -r requirements.txt -r requirements-dev.txt
+#   pip install -r requirements-sdk.txt
+#   pytest tests/test_decision_compat_sdk.py
+# This upgrades pydantic in that environment; without it the test is skipped.
+typesafe-sdk==0.7.6

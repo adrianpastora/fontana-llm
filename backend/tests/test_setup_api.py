@@ -209,12 +209,14 @@ def test_bootstrap_token_endpoint_returns_token_to_loopback(
 
     expected = None
 
-    # TestClient lets us pass a custom client (host, port) tuple so request.client.host
-    # ends up as we want. This mirrors what a real browser on the same machine sees.
-    with TestClient(
-        app, raise_server_exceptions=False,
-        client=("127.0.0.1", 50000),
-    ) as client:
+    # Present the peer as loopback, like a real browser on the same machine.
+    # (TestClient's own `client=` argument needs a newer Starlette than ours.)
+    async def loopback_app(scope, receive, send):
+        if scope["type"] == "http":
+            scope["client"] = ("127.0.0.1", 50000)
+        await app(scope, receive, send)
+
+    with TestClient(loopback_app, raise_server_exceptions=False) as client:
         expected = read_bootstrap_token()
         assert expected
         r = client.get("/api/setup/bootstrap-token")

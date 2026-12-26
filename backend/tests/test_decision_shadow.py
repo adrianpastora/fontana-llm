@@ -35,14 +35,15 @@ def _req(**over) -> DecisionRequest:
     return DecisionRequest.model_validate(body)
 
 
-def _outcome(req: DecisionRequest, *, model=PRINCIPAL, position=0, reference=PRINCIPAL) -> DecisionOutcome:
+def _outcome(req: DecisionRequest, *, model=PRINCIPAL, position=0, reference=PRINCIPAL,
+             backup=False) -> DecisionOutcome:
     answers = validate_answers(req, default_answers(req))
     resp = DecisionResponse(
         model=model, answers=answers, usage=Usage(input_tokens=10, output_tokens=0),
         freeai={"provider": "cloudflare", "reference_model": reference, "fallback_position": position},
     )
     return DecisionOutcome(response=resp, provider="cloudflare", model=model,
-                           normalized=False, fallback_position=position)
+                           normalized=False, fallback_position=position, backup=backup)
 
 
 def _settings(*backups: str, **kw) -> DecisionSettings:
@@ -120,9 +121,26 @@ async def test_payload_shape(session, user_id):
 
 async def test_no_shadow_when_fallback_answered(session, user_id):
     req = _req()
-    out = _outcome(req, model="d1.2", position=1)
+    out = _outcome(req, model="d1.2", position=1, backup=True)
     assert await shadow.maybe_enqueue_shadow(
         session, user_id, req, out, _settings(BACKUP), rng=lambda: 0.0) is None
+
+
+async def test_no_shadow_when_principal_has_no_key(client, seeded_session, uid, fake_decision_registry):  # noqa: F811
+    """With no route for the principal the first backup is served at position 0.
+    Its answer must not become the principal's reference sample."""
+    repo = UserProviderRepository(seeded_session)
+    await repo.upsert(uid, "liquid", api_key="k-liquid")
+    await SettingsRepository(seeded_session).put(
+        uid, chain=[ChainEntry(PRINCIPAL), ChainEntry(BACKUP)],
+        shadow_rate=1.0, shadow_maintenance_rate=1.0)
+    await seeded_session.commit()
+    r = await client.post("/typesafe/v1/systemone", json={
+        "model": PRINCIPAL, "state": "x", "freeai": {"fallback": "any"},
+        "questions": {"q1": {"type": "noul", "instructions": "Upset?"}}})
+    assert r.status_code == 200, r.text
+    assert r.json()["freeai"]["provider"] == "liquid"
+    assert (await seeded_session.execute(text("SELECT count(*) FROM decision_jobs"))).scalar_one() == 0
 
 
 async def test_no_shadow_for_non_normalizable(session, user_id):

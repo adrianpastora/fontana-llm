@@ -364,7 +364,7 @@ nivel es el que respondió de verdad, nunca el solicitado.
 | `provider` | La ruta que respondió. |
 | `reference_model` | El principal contra el que se midió la petición. |
 | `normalized` | `true` si las respuestas se convirtieron mediante mapas. |
-| `fallback_position` | Cuántas rutas se probaron antes de esta (0 para la primera ruta del principal). |
+| `fallback_position` | Cuántas rutas se probaron antes de esta (0 para la primera que se prueba, que es un backup si el principal no tiene ninguna ruta utilizable). |
 | `maps` | Por pregunta, la `version` del mapa y la `fingerprint` usadas (vacío si no se convirtió). |
 | `raw_answers` | Las respuestas del respaldo antes de la conversión (`null` si no se convirtió). |
 | `unapproved` | Presente y `true` solo cuando `fallback: "any"` dejó responder a un respaldo sin aprobar. |

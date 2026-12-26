@@ -240,7 +240,8 @@ CATALOG: dict[str, CatalogProvider] = {
             CatalogModel("nvidia/nemotron-3-super-120b-a12b:free", 262_144, ("chat", "reasoning"), price=(0.0, 0.0),
                          data_use=NVIDIA_FREE_LOGGED),
             CatalogModel("google/gemma-4-31b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
-            CatalogModel("nvidia/nemotron-3-ultra-550b-a55b:free", 1_000_000, ("chat", "reasoning"), price=(0.0, 0.0)),
+            CatalogModel("nvidia/nemotron-3-ultra-550b-a55b:free", 1_000_000, ("chat", "reasoning"), price=(0.0, 0.0),
+                         data_use=NVIDIA_FREE_LOGGED),
             CatalogModel("google/gemma-4-26b-a4b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
             # Decision routes: same key, paid, never part of the chat chain.
             CatalogModel("typesafe/jev-1.14", capabilities=("decision",), auto_fallback=False,
