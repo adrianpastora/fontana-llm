@@ -255,7 +255,7 @@ Las versiones publicadas se recogen en [CHANGELOG.md](CHANGELOG.md).
 
 ## Estado
 
-Fontana está en una versión previa a la 1.0 (`0.17.0`), pero se mantiene activamente y su autor
+Fontana está en una versión previa a la 1.0 (`0.17.1`), pero se mantiene activamente y su autor
 lo usa en producción. Los cambios incompatibles llegan a `main` entre versiones
 menores: consulta [CHANGELOG.md](CHANGELOG.md) antes de actualizar. Aspectos destacados
 de lo que incluye hoy:

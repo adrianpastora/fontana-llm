@@ -270,7 +270,7 @@ Uso actual de las etiquetas (según `DEFAULT_PROVIDERS`):
 
 | Etiqueta | Proveedores que la tienen |
 |---|---|
-| `fast` | groq, mistral, cohere |
+| `fast` | groq, mistral |
 | `cheap` | groq, mistral |
 | `quality` | gemini, openrouter, nvidia |
 | `coding` | groq, mistral, nvidia |

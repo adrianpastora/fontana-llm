@@ -91,16 +91,41 @@ class ProviderError(Exception):
         """Worth retrying on the *same* model. EMPTY_RESPONSE and
         CONTENT_FILTERED are usually deterministic for a given model + prompt
         (e.g. a reasoning model spending max_tokens on thinking), so they move
-        on to the next model / provider instead of repeating the call."""
+        on to the next model / provider instead of repeating the call. Neither
+        is a timeout: the caller already waited the full ``request_timeout``
+        once, and another provider will most likely answer sooner."""
         return self.kind in {
             ErrorKind.SERVER_ERROR,
             ErrorKind.NETWORK,
-        }
+        } and not self.is_timeout
+
+    @property
+    def is_timeout(self) -> bool:
+        """The provider accepted the call but didn't answer in time (every
+        adapter words it "timeout: ...")."""
+        return self.kind == ErrorKind.NETWORK and self.message.startswith("timeout")
+
+    @property
+    def is_saturated(self) -> bool:
+        """This model has no free capacity right now; its siblings may."""
+        return self.kind == ErrorKind.SERVER_ERROR and (
+            self.status in (503, 529) or bool(_SATURATED_RE.search(self.message))
+        )
+
+    @property
+    def is_upstream_throttle(self) -> bool:
+        """A gateway (OpenRouter) relaying that whoever hosts *this model* is
+        throttling, as opposed to the caller's own quota being spent."""
+        return self.kind == ErrorKind.RATE_LIMITED and bool(
+            _UPSTREAM_THROTTLE_RE.search(self.message)
+        )
 
     @property
     def try_next_model(self) -> bool:
         """Another model of the same provider may well succeed."""
-        return self.kind in {ErrorKind.EMPTY_RESPONSE, ErrorKind.CONTENT_FILTERED}
+        return self.is_saturated or self.kind in {
+            ErrorKind.EMPTY_RESPONSE, ErrorKind.CONTENT_FILTERED,
+        }
 
     @property
     def is_benign(self) -> bool:
@@ -122,6 +147,7 @@ class ProviderError(Exception):
 # error. Breaker-style failures (5xx, network) are handled by RateRepository.
 RATE_LIMIT_DEFAULT_QUARANTINE_S = 60          # 429 without Retry-After
 DAILY_QUOTA_QUARANTINE_S = 3600               # daily allowance spent: re-probe hourly
+MONTHLY_QUOTA_QUARANTINE_S = 6 * 3600         # monthly allowance spent (Cohere trial keys)
 BILLING_QUOTA_QUARANTINE_S = 6 * 3600         # 402 / credits exhausted
 AUTH_QUARANTINE_S = 24 * 3600                 # bad/revoked key; cleared when the key is updated
 MODEL_UNAVAILABLE_QUARANTINE_S = 3600         # every model of the provider is gone
@@ -141,7 +167,11 @@ def quarantine_seconds_for(
     if err.kind == ErrorKind.QUOTA_EXHAUSTED:
         if err.retry_after:
             return err.retry_after
-        return BILLING_QUOTA_QUARANTINE_S if err.status == 402 else DAILY_QUOTA_QUARANTINE_S
+        if err.status == 402:
+            return BILLING_QUOTA_QUARANTINE_S
+        if _MONTHLY_QUOTA_RE.search(err.message):
+            return MONTHLY_QUOTA_QUARANTINE_S
+        return DAILY_QUOTA_QUARANTINE_S
     if err.kind == ErrorKind.AUTH:
         return AUTH_QUARANTINE_S
     if err.kind == ErrorKind.MODEL_UNAVAILABLE and all_models_unavailable:
@@ -224,7 +254,7 @@ _MODEL_UNAVAILABLE_RE = re.compile(
     r"(?i)(model[_ ]not[_ ]found|model[_ ]decommissioned|decommissioned"
     r"|model .{0,80}(does not exist|not found|is not supported|no longer (available|supported)|deprecated|not available)"
     r"|(unknown|invalid) model|no endpoints found|is not a valid model"
-    r"|not supported by any provider|limit: 0\b)"
+    r"|not supported by any provider|end[- ]of[- ]life|limit: 0\b)"
 )
 # Credits / billing wording on non-402 statuses (some gateways use 400/403/429).
 _QUOTA_EXHAUSTED_RE = re.compile(
@@ -234,6 +264,14 @@ _QUOTA_EXHAUSTED_RE = re.compile(
 # 429s caused by a *daily* allowance (OpenRouter free-models-per-day, Gemini
 # ...PerDay... quotas). Retrying in a minute is pointless; quarantine longer.
 _DAILY_QUOTA_RE = re.compile(r"(?i)(per[-_ ]?day|daily)")
+# Same for a *monthly* allowance (Cohere trial: "1000 API calls / month").
+# Re-probed every few hours rather than parked until the 1st: calls appear to
+# become available again as old ones age out, not on a calendar date.
+_MONTHLY_QUOTA_RE = re.compile(r"(?i)(per[-_ ]?month|/ ?month|monthly)")
+# 5xx wording for "this model is out of capacity" when the status isn't 503.
+_SATURATED_RE = re.compile(r"(?i)(high demand|overloaded|(at|over|no|out of) capacity)")
+# OpenRouter 429s that come from the model's host, not from the account.
+_UPSTREAM_THROTTLE_RE = re.compile(r"(?i)(provider returned error|rate-limited upstream)")
 
 
 def classify_status(status: int, body: str = "") -> ErrorKind:
@@ -246,6 +284,8 @@ def classify_status(status: int, body: str = "") -> ErrorKind:
     """
     if status == 402:
         return ErrorKind.QUOTA_EXHAUSTED
+    if status == 410:  # Gone: NVIDIA answers this for retired models
+        return ErrorKind.MODEL_UNAVAILABLE
     if 400 <= status < 500 and body:
         if _MODEL_UNAVAILABLE_RE.search(body):
             return ErrorKind.MODEL_UNAVAILABLE
@@ -258,7 +298,7 @@ def classify_status(status: int, body: str = "") -> ErrorKind:
         # (Gemini) or model routing (OpenRouter, HF) doesn't exist.
         return ErrorKind.MODEL_UNAVAILABLE
     if status == 429:
-        if body and _DAILY_QUOTA_RE.search(body):
+        if body and (_DAILY_QUOTA_RE.search(body) or _MONTHLY_QUOTA_RE.search(body)):
             return ErrorKind.QUOTA_EXHAUSTED
         return ErrorKind.RATE_LIMITED
     if 400 <= status < 500:

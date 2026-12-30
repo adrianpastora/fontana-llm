@@ -222,12 +222,12 @@ Todo adaptador de proveedor debe traducir cualquier fallo a un
 | Kind | Ejemplo | ¿Reintentar en el mismo proveedor? | ¿Pasar al respaldo? | ¿Cuenta como fallo de salud? |
 |---|---|---|---|---|
 | `AUTH` | 401, 403, falta la clave | no | sí | no, pero pone en cuarentena 24 h (se levanta al actualizar la clave) |
-| `RATE_LIMITED` | 429 | no | sí | no, pone en cuarentena según `Retry-After` o 60 s |
-| `QUOTA_EXHAUSTED` | 402, texto sobre créditos, 429 de cuota diaria | no | sí | no, pone en cuarentena 6 h (402) / 1 h (429 diario) |
-| `MODEL_UNAVAILABLE` | 404, `model_not_found`, `decommissioned`, `limit: 0` de Gemini | no | primero el siguiente **modelo** del mismo proveedor, luego el siguiente proveedor | no; el proveedor entra en cuarentena 1 h solo cuando se han agotado todos los modelos del catálogo |
+| `RATE_LIMITED` | 429 | no | sí; primero el siguiente **modelo** si el límite es del modelo | no, pone en cuarentena según `Retry-After` o 60 s |
+| `QUOTA_EXHAUSTED` | 402, texto sobre créditos, 429 de cuota diaria o mensual | no | sí | no, pone en cuarentena 6 h (402, 429 mensual) / 1 h (429 diario) |
+| `MODEL_UNAVAILABLE` | 404, 410, "end of life", `model_not_found`, `decommissioned`, `limit: 0` de Gemini | no | primero el siguiente **modelo** del mismo proveedor, luego el siguiente proveedor | no; el proveedor entra en cuarentena 1 h solo cuando se han agotado todos los modelos del catálogo |
 | `CLIENT_ERROR` | otros 400, 422 | no | sí; se detiene cuando 2 proveedores rechazan la petición | no |
-| `SERVER_ERROR` | 5xx | sí (configurable, por defecto 1 reintento) | sí | sí, suma al circuit breaker |
-| `NETWORK` | timeout, conexión reiniciada, stream inactivo | sí (configurable) | sí | sí, suma al circuit breaker |
+| `SERVER_ERROR` | 5xx | sí (configurable, por defecto 1 reintento), salvo un modelo saturado (503, "high demand") si quedan otros modelos | sí; un modelo saturado pasa primero al siguiente **modelo** | sí, suma al circuit breaker |
+| `NETWORK` | timeout, conexión reiniciada, stream inactivo | sí (configurable), salvo los timeouts | sí | sí, suma al circuit breaker |
 | `PARSING` | forma de respuesta inesperada, 5 o más tramas de stream malformadas | no | sí | sí, suma al circuit breaker |
 | `EMPTY_RESPONSE` | 200 OK con `content=""` y sin `tool_calls` | sí | sí | sí, suma al circuit breaker |
 | `CONTENT_FILTERED` | `finish_reason="content_filter"`, `SAFETY` de Gemini, etc. | no | sí (salvo que el primer chunk ya se haya enviado a mitad del stream) | **no**: el proveedor está vivo, simplemente rechazó este prompt |
@@ -253,13 +253,19 @@ día.
 Los límites se gestionan antes de que cuesten una petición:
 
 - `freeai_try_reserve` aplica `rpm_limit` / `rpd_limit` de forma atómica, y
-  `_rank` omite los proveedores que han superado su `tpd_limit`.
+  `_rank` omite los proveedores que han superado su `tpd_limit`. En los
+  proveedores con cuotas por modelo, `tpd_limit` se aplica a cada modelo
+  (tokens por modelo en las últimas 24 h, según `usage_events`): se omiten los
+  modelos agotados y el proveedor solo se descarta cuando lo está toda su
+  cadena.
 - Las cabeceras `x-ratelimit-remaining-*` de las respuestas correctas
   (`providers.base.parse_rate_limit_headers`) enfrían un modelo, o la clave
   completa del proveedor, en cuanto el proveedor informa de que se ha agotado.
 - En los proveedores cuyas cuotas son por modelo
   (`catalog.quota_scope == "model"`), un 429 o una cuota diaria pasa al
-  siguiente modelo del proveedor en lugar de aparcar el proveedor entero.
+  siguiente modelo del proveedor en lugar de aparcar el proveedor entero. Lo
+  mismo ocurre con un 429 de OpenRouter que retransmite la limitación de quien
+  aloja el modelo ("Provider returned error").
 
 Todos los enfriamientos viven en `Orchestrator._cooldowns`. Consulta
 [providers/CATALOG.es.md](providers/CATALOG.es.md#cómo-se-gestionan-los-límites-de-peticiones-y-las-cuotas).

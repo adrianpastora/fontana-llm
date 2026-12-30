@@ -50,7 +50,7 @@ log = get_logger("freeai")
 app = FastAPI(
     title="Fontana Orchestrator",
     description="Unified API that orchestrates multiple free AI provider tiers.",
-    version="0.17.0",
+    version="0.17.1",
     lifespan=lifespan,
 )
 

@@ -13,6 +13,31 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.17.1] — 2026-12-30
+
+### Changed
+- **Timeouts are no longer retried on the same provider.** The request goes
+  to the next provider instead of waiting the full timeout twice (about two
+  minutes with Cohere). This applies to every provider; other network errors
+  are still retried.
+- **`tpd_limit` applies to each model on providers with per-model quotas**
+  (Groq, Gemini, NVIDIA), including limits you set yourself.
+- **Catalog refresh.** NVIDIA defaults to `nvidia/nemotron-3-ultra-550b-a55b`,
+  with three new fallback models; OpenRouter defaults to
+  `google/gemma-4-31b-it:free`. Cohere no longer has the `fast` tag.
+
+### Fixed
+- **Groq stopped being used with tokens to spare.** Tokens from all its models
+  were added up against a limit that is per model. Now only the model that
+  runs out is skipped.
+- **Retired models no longer end the attempt.** HTTP 410 and "end of life"
+  answers move on to the provider's next model.
+- **A saturated model no longer discards its provider.** On 503 / "high
+  demand", and on OpenRouter's "Provider returned error" 429, the provider's
+  next model is tried.
+- **A spent monthly quota is recognised.** Cohere's "1000 API calls / month"
+  error sets the provider aside for 6 h instead of one minute.
+
 ## [0.17.0] — 2026-12-26
 
 ### Added
@@ -781,7 +806,8 @@ infrastructure.
 - Drop the legacy "Sprint N shipped" changelog section from README —
   replaced with a themed Status section.
 
-[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.17.0...HEAD
+[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.17.1...HEAD
+[0.17.1]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.17.1
 [0.17.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.17.0
 [0.12.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.12.0
 [0.11.1]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.11.1

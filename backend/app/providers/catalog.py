@@ -26,7 +26,7 @@ from typing import Optional
 
 # Bump on every edit below. Stored in app_config.catalog_version; a mismatch
 # at startup triggers a sync of catalog rows + seed prices.
-CATALOG_VERSION = "2026-12-16"
+CATALOG_VERSION = "2026-12-30"
 
 
 @dataclass(frozen=True)
@@ -237,12 +237,12 @@ CATALOG: dict[str, CatalogProvider] = {
     "openrouter": CatalogProvider(
         name="openrouter",
         models=(
-            CatalogModel("nvidia/nemotron-3-super-120b-a12b:free", 262_144, ("chat", "reasoning"), price=(0.0, 0.0),
-                         data_use=NVIDIA_FREE_LOGGED),
             CatalogModel("google/gemma-4-31b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
             CatalogModel("nvidia/nemotron-3-ultra-550b-a55b:free", 1_000_000, ("chat", "reasoning"), price=(0.0, 0.0),
                          data_use=NVIDIA_FREE_LOGGED),
             CatalogModel("google/gemma-4-26b-a4b-it:free", 262_144, ("chat",), price=(0.0, 0.0)),
+            CatalogModel("nvidia/nemotron-3.5-super-vl:free", 1_000_000, ("chat", "reasoning"), price=(0.0, 0.0),
+                         data_use=NVIDIA_FREE_LOGGED),
             # Decision routes: same key, paid, never part of the chat chain.
             CatalogModel("typesafe/jev-1.14", capabilities=("decision",), auto_fallback=False,
                          paid=True, canonical="jev-1.14", decision=DecisionSpec()),
@@ -270,6 +270,7 @@ CATALOG: dict[str, CatalogProvider] = {
             "meta-llama/llama-3.3-70b-instruct:free", "meta-llama/llama-3.2-3b-instruct:free",
             "google/gemini-2.0-flash-exp:free", "mistralai/mistral-small-3.1-24b-instruct:free",
             "qwen/qwen-2.5-72b-instruct:free",
+            "nvidia/nemotron-3-super-120b-a12b:free",
         ),
     ),
     "cohere": CatalogProvider(
@@ -288,7 +289,7 @@ CATALOG: dict[str, CatalogProvider] = {
                          auto_fallback=False, price=(2.50, 10.00)),
         ),
         rpm_limit=20, rpd_limit=33, tpd_limit=None, weight=0.6,
-        tags=("fast", "rag"),
+        tags=("rag",),
         free_tier="Trial key, no card: 1,000 calls/month, 20 req/min on chat.",
     ),
     "nvidia": CatalogProvider(
@@ -300,14 +301,22 @@ CATALOG: dict[str, CatalogProvider] = {
         ),
         quota_scope="model",
         models=(
-            CatalogModel("nvidia/nemotron-3-super-120b-a12b", 262_144, ("chat", "reasoning"), price=(0.0, 0.0)),
-            CatalogModel("deepseek-ai/deepseek-v4.1-flash", 131_072, ("chat", "reasoning", "coding"), price=(0.0, 0.0)),
-            CatalogModel("z-ai/glm-5.3-flash", 131_072, ("chat", "coding"), price=(0.0, 0.0)),
-            CatalogModel("openai/gpt-oss-20b", 131_072, ("chat", "reasoning"), price=(0.0, 0.0)),
+            CatalogModel("nvidia/nemotron-3-ultra-550b-a55b", 262_144, ("chat", "reasoning"), price=(0.0, 0.0)),
+            CatalogModel("qwen/qwen4-35b-a3b", 1_048_576, ("chat", "reasoning"), price=(0.0, 0.0)),
+            CatalogModel("nvidia/nemotron-3.5-super-vl-120b-a12b", 1_048_576, ("chat", "reasoning"), price=(0.0, 0.0)),
+            CatalogModel("nvidia/nemotron-3.5-lightning-30b-a3b", 262_144, ("chat", "reasoning"), price=(0.0, 0.0)),
+            # Didn't answer within 45 s when checked on 2026-12-30.
+            CatalogModel("z-ai/glm-5.3-flash", 131_072, ("chat", "coding"), auto_fallback=False,
+                         price=(0.0, 0.0), note="slow"),
         ),
         rpm_limit=40, rpd_limit=None, tpd_limit=None, weight=0.85,
         tags=("quality", "reasoning", "coding", "variety"),
         free_tier="Free NVIDIA Developer Program, no card: ~40 req/min per model, trial credits on signup.",
+        # Answer 410 "has reached its end of life".
+        retired_models=(
+            "nvidia/nemotron-3-super-120b-a12b", "deepseek-ai/deepseek-v4.1-flash",
+            "openai/gpt-oss-20b",
+        ),
     ),
 }
 

@@ -548,7 +548,7 @@ async def test_catalog_endpoint_exposes_data_use(client):
 async def test_catalog_endpoint_exposes_chat_model_data_use(client):
     by = {i["name"]: i for i in (await client.get("/api/me/providers/catalog")).json()}
     chat = by["openrouter"]["chat_models_data_use"]
-    assert chat["nvidia/nemotron-3-super-120b-a12b:free"]["policy"] == "logged"
+    assert chat["nvidia/nemotron-3-ultra-550b-a55b:free"]["policy"] == "logged"
     assert "nvidia/nemotron-3.5-decision-8b:free" not in chat
     assert by["groq"]["chat_models_data_use"] == {}
 

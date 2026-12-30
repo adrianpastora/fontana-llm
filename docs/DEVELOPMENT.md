@@ -261,7 +261,7 @@ Current tag usage (from `DEFAULT_PROVIDERS`):
 
 | Tag | Providers with it |
 |---|---|
-| `fast` | groq, mistral, cohere |
+| `fast` | groq, mistral |
 | `cheap` | groq, mistral |
 | `quality` | gemini, openrouter, nvidia |
 | `coding` | groq, mistral, nvidia |

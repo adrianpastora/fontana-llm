@@ -22,14 +22,14 @@ free-tier note from the catalog too (`GET /api/me/providers/catalog`).
 ## How Fontana copes when the catalog is stale
 
 1. **Model fallback inside a provider.** When a model comes back as retired
-   or unknown (`model_unavailable`: 404, `model_not_found`, `decommissioned`,
-   Gemini `limit: 0`, …), the orchestrator tries the provider's next catalog
+   or unknown (`model_unavailable`: 404, 410, `model_not_found`, `decommissioned`,
+   "end of life", Gemini `limit: 0`, …), the orchestrator tries the provider's next catalog
    model before moving to another provider. A model the client named
    explicitly is never swapped.
 2. **Dead-model memory.** A model that answered `model_unavailable` is
    skipped for 6 h, so later requests don't pay a failed call for it.
 3. **Provider fallback on provider-specific errors.** Bad key (`auth`, 24 h
-   quarantine), spent credits (`quota_exhausted`: 402 → 6 h, daily 429 → 1 h),
+   quarantine), spent credits (`quota_exhausted`: 402 or monthly 429 → 6 h, daily 429 → 1 h),
    plain 429 (Retry-After or 60 s) and every model gone (`model_unavailable`,
    1 h) all move on to the next provider. A plain 4xx (`client_error`) also
    falls back; the chain only stops once two providers reject the request.
@@ -47,7 +47,7 @@ before a limit turns into a failed request:
 | Layer | Where | What happens |
 |---|---|---|
 | Local RPM / RPD | `freeai_try_reserve` (Postgres, atomic) | Provider at its `rpm_limit` / `rpd_limit` is skipped without a call. |
-| Daily tokens | `tpd_limit` vs `tokens_today` | Provider over its daily token budget is skipped without a call. |
+| Daily tokens | `tpd_limit` vs `tokens_today` | Provider over its daily token budget is skipped without a call. With `quota_scope="model"` the budget applies to each model (last 24 h of `usage_events`) and only the spent models are skipped. |
 | Response headers | `x-ratelimit-remaining-*` on successful calls | `remaining = 0` cools the model (or the whole key) until the reported reset, so the *next* request goes elsewhere instead of earning a 429. |
 | Upstream 429 / quota | error classification | Wait time comes from `Retry-After`, the `x-ratelimit-reset-*` headers or Gemini's `retryDelay`. |
 
@@ -59,7 +59,16 @@ Every catalog provider declares a `quota_scope`:
   cooling.
 - `"key"` (OpenRouter, Mistral, Cohere). One bucket per account.
   A 429 parks the whole provider and the next provider is tried. A 402 is
-  always treated as per key.
+  always treated as per key. The exception is an OpenRouter 429 that relays
+  the model host's throttling ("Provider returned error"): it cools only that
+  model.
+
+Two failures that are not quotas are also handled without waiting:
+
+- A **saturated** model (503, "high demand") moves straight to the provider's
+  next model, with no cool-down. The last model left gets the usual retry.
+- A **timeout** is not retried on the same provider; the request goes to the
+  next one.
 
 Cool-downs are kept in memory per `(user, provider, model)`. Watch
 `freeai_provider_model_cooldowns_total{provider,reason}`, where `reason` is

@@ -23,8 +23,8 @@ lee del catálogo la nota de la capa gratuita (`GET /api/me/providers/catalog`).
 ## Cómo se las arregla Fontana cuando el catálogo está desactualizado
 
 1. **Respaldo de modelo dentro de un proveedor.** Cuando un modelo responde
-   como retirado o desconocido (`model_unavailable`: 404, `model_not_found`,
-   `decommissioned`, `limit: 0` de Gemini, …), el orquestador prueba el
+   como retirado o desconocido (`model_unavailable`: 404, 410, `model_not_found`,
+   `decommissioned`, "end of life", `limit: 0` de Gemini, …), el orquestador prueba el
    siguiente modelo del catálogo de ese proveedor antes de pasar a otro
    proveedor. Un modelo que el cliente haya indicado de forma explícita nunca
    se sustituye.
@@ -33,7 +33,7 @@ lee del catálogo la nota de la capa gratuita (`GET /api/me/providers/catalog`).
    posteriores no pagan una llamada fallida por él.
 3. **Respaldo de proveedor ante errores propios del proveedor.** Una clave
    incorrecta (`auth`, cuarentena de 24 h), los créditos agotados
-   (`quota_exhausted`: 402 → 6 h, 429 diario → 1 h), un 429 normal
+   (`quota_exhausted`: 402 o 429 mensual → 6 h, 429 diario → 1 h), un 429 normal
    (Retry-After o 60 s) y la desaparición de todos los modelos
    (`model_unavailable`, 1 h) pasan todos al siguiente proveedor. Un 4xx
    normal (`client_error`) también activa el respaldo; la cadena solo se
@@ -53,7 +53,7 @@ proveedor antes de que un límite se convierta en una petición fallida:
 | Capa | Dónde | Qué ocurre |
 |---|---|---|
 | RPM / RPD locales | `freeai_try_reserve` (Postgres, atómico) | Un proveedor que ha alcanzado su `rpm_limit` / `rpd_limit` se omite sin llamarlo. |
-| Tokens diarios | `tpd_limit` frente a `tokens_today` | Un proveedor que ha superado su presupuesto diario de tokens se omite sin llamarlo. |
+| Tokens diarios | `tpd_limit` frente a `tokens_today` | Un proveedor que ha superado su presupuesto diario de tokens se omite sin llamarlo. Con `quota_scope="model"` el presupuesto se aplica a cada modelo (últimas 24 h de `usage_events`) y solo se omiten los modelos agotados. |
 | Cabeceras de respuesta | `x-ratelimit-remaining-*` en las llamadas correctas | `remaining = 0` enfría el modelo (o la clave entera) hasta el reinicio notificado, así que la *siguiente* petición va a otro sitio en lugar de ganarse un 429. |
 | 429 / cuota del proveedor | clasificación de errores | El tiempo de espera sale de `Retry-After`, de las cabeceras `x-ratelimit-reset-*` o del `retryDelay` de Gemini. |
 
@@ -65,7 +65,17 @@ Cada proveedor del catálogo declara un `quota_scope`:
   modelos están enfriándose.
 - `"key"` (OpenRouter, Mistral, Cohere). Un cubo por cuenta.
   Un 429 aparta al proveedor entero y se prueba el siguiente proveedor. Un 402
-  se trata siempre por clave.
+  se trata siempre por clave. La excepción es un 429 de OpenRouter que
+  retransmite la limitación de quien aloja el modelo ("Provider returned
+  error"): solo enfría ese modelo.
+
+Hay otros dos fallos, que no son cuotas, que también se resuelven sin esperar:
+
+- Un modelo **saturado** (503, "high demand") pasa directamente al siguiente
+  modelo del proveedor, sin enfriamiento. El último modelo que quede recibe el
+  reintento habitual.
+- Un **timeout** no se reintenta en el mismo proveedor; la petición pasa al
+  siguiente.
 
 Los enfriamientos se guardan en memoria por `(user, provider, model)`. Vigila
 `freeai_provider_model_cooldowns_total{provider,reason}`, donde `reason` es uno

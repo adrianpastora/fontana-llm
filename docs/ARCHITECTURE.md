@@ -214,12 +214,12 @@ Every provider adapter must translate any failure into a
 | Kind | Example | Retry in place? | Fall back? | Counts as health failure? |
 |---|---|---|---|---|
 | `AUTH` | 401, 403, missing key | no | yes | no, but quarantines 24h (cleared when the key is updated) |
-| `RATE_LIMITED` | 429 | no | yes | no, quarantines `Retry-After` or 60s |
-| `QUOTA_EXHAUSTED` | 402, credits wording, daily-quota 429 | no | yes | no, quarantines 6h (402) / 1h (daily 429) |
-| `MODEL_UNAVAILABLE` | 404, `model_not_found`, `decommissioned`, Gemini `limit: 0` | no | next **model** of the same provider first, then next provider | no; provider quarantined 1h only once every catalog model is gone |
+| `RATE_LIMITED` | 429 | no | yes; next **model** first when the limit belongs to the model | no, quarantines `Retry-After` or 60s |
+| `QUOTA_EXHAUSTED` | 402, credits wording, daily- or monthly-quota 429 | no | yes | no, quarantines 6h (402, monthly 429) / 1h (daily 429) |
+| `MODEL_UNAVAILABLE` | 404, 410, "end of life", `model_not_found`, `decommissioned`, Gemini `limit: 0` | no | next **model** of the same provider first, then next provider | no; provider quarantined 1h only once every catalog model is gone |
 | `CLIENT_ERROR` | other 400, 422 | no | yes — stops once 2 providers reject the request | no |
-| `SERVER_ERROR` | 5xx | yes (configurable, default 1 retry) | yes | yes, ticks circuit breaker |
-| `NETWORK` | timeout, conn reset, stream idle | yes (configurable) | yes | yes, ticks circuit breaker |
+| `SERVER_ERROR` | 5xx | yes (configurable, default 1 retry), except a saturated model (503, "high demand") with siblings left | yes; a saturated model goes to the next **model** first | yes, ticks circuit breaker |
+| `NETWORK` | timeout, conn reset, stream idle | yes (configurable), except timeouts | yes | yes, ticks circuit breaker |
 | `PARSING` | unexpected response shape, 5+ malformed stream frames | no | yes | yes, ticks circuit breaker |
 | `EMPTY_RESPONSE` | 200 OK with `content=""` and no `tool_calls` | yes | yes | yes, ticks circuit breaker |
 | `CONTENT_FILTERED` | `finish_reason="content_filter"`, Gemini `SAFETY`/etc. | no | yes (unless first chunk already sent mid-stream) | **no** — provider is alive, just refused this prompt |
@@ -242,13 +242,17 @@ model that answers `MODEL_UNAVAILABLE` is remembered as dead for 6h. See
 Limits are handled before they cost a request:
 
 - `freeai_try_reserve` enforces `rpm_limit` / `rpd_limit` atomically, and
-  `_rank` skips providers past their `tpd_limit`.
+  `_rank` skips providers past their `tpd_limit`. On providers with per-model
+  quotas, `tpd_limit` applies to each model (tokens per model over the last
+  24 h, from `usage_events`): spent models are skipped, and the provider is
+  only left out once its whole chain is spent.
 - `x-ratelimit-remaining-*` headers on successful responses
   (`providers.base.parse_rate_limit_headers`) cool a model, or the whole
   provider key, as soon as the provider reports it exhausted.
 - On providers whose quotas are per model (`catalog.quota_scope == "model"`),
   a 429 or daily quota moves to the provider's next model instead of
-  parking the provider.
+  parking the provider. So does an OpenRouter 429 that relays the model
+  host's own throttling ("Provider returned error").
 
 All cool-downs live in `Orchestrator._cooldowns`. See
 [providers/CATALOG.md](providers/CATALOG.md#how-rate-limits-and-quotas-are-handled).

@@ -596,6 +596,31 @@ class UsageRepository:
         )
         return {r[0]: int(r[1]) for r in result.all()}
 
+    async def tokens_last_24h_by_model(
+        self, user_id: int, provider_names: list[str],
+    ) -> dict[str, dict[str, int]]:
+        """Return {provider_name: {model: tokens}} for one user, last 24 h."""
+        if not provider_names:
+            return {}
+        result = await self.session.execute(
+            text("""
+                SELECT provider_name, model,
+                       COALESCE(SUM(prompt_tokens + completion_tokens), 0) AS tokens
+                FROM usage_events
+                WHERE user_id = :user_id AND provider_name = ANY(:names)
+                  AND model IS NOT NULL AND occurred_at >= :since
+                GROUP BY provider_name, model
+            """).bindparams(
+                bindparam("names", value=provider_names),
+                user_id=user_id,
+                since=time.time() - 86400,
+            )
+        )
+        out: dict[str, dict[str, int]] = {}
+        for name, model, tokens in result.all():
+            out.setdefault(name, {})[model] = int(tokens)
+        return out
+
     async def purge_older_than(self, seconds: int) -> int:
         cutoff = time.time() - seconds
         result = await self.session.execute(

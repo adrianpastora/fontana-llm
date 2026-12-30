@@ -14,7 +14,7 @@ import random
 import re
 import time
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import AsyncIterator, Optional
 
 import httpx
@@ -91,6 +91,8 @@ class _Candidate:
     provider: BaseProvider
     score: float
     config: ProviderConfigDTO
+    # Models whose own daily token budget is spent (quota_scope="model").
+    spent_models: frozenset[str] = frozenset()
 
 
 @dataclass
@@ -430,9 +432,13 @@ class Orchestrator:
         definition: Optional[Definition],
         preferred: Optional[str],
         unhealthy: Optional[list[str]] = None,
+        usage_repo: Optional[UsageRepository] = None,
     ) -> list[_Candidate]:
         """Score and sort the user's usable providers. Names skipped because
-        they are quarantined / tripped are appended to ``unhealthy``."""
+        they are quarantined / tripped are appended to ``unhealthy``.
+
+        ``usage_repo`` gives tokens per model, needed to apply ``tpd_limit``
+        to each model of the providers that meter them separately."""
         user_providers = await user_provider_repo.list_for_user(user_id)
         eligible = [
             dto for dto in user_providers
@@ -449,6 +455,12 @@ class Orchestrator:
             counter_store=self._counter_store,
         )
 
+        per_model = [
+            dto.name for dto in provider_dtos
+            if dto.tpd_limit and catalog.quota_scope(dto.name) == "model"
+        ] if usage_repo is not None else []
+        model_tokens = await usage_repo.tokens_last_24h_by_model(user_id, per_model) if per_model else {}
+
         candidates: list[_Candidate] = []
         for dto in provider_dtos:
             snap = snapshots.get(dto.name)
@@ -456,6 +468,14 @@ class Orchestrator:
                 if unhealthy is not None:
                     unhealthy.append(dto.name)
                 continue
+            spent_models: frozenset[str] = frozenset()
+            chain = catalog.model_chain(dto.name, dto.default_model) if dto.name in per_model else []
+            if chain:
+                # Each model has its own budget: skip just the spent ones and
+                # rank the provider by the model with the most left.
+                used = model_tokens.get(dto.name, {})
+                spent_models = frozenset(m for m, n in used.items() if n >= dto.tpd_limit)
+                snap = replace(snap, tokens_today=min(used.get(m, 0) for m in chain))
             if dto.tpd_limit and snap.tokens_today >= dto.tpd_limit:
                 # Daily token budget spent: calling would only earn a 429.
                 if unhealthy is not None:
@@ -469,7 +489,10 @@ class Orchestrator:
                 continue
             if preferred and dto.name == preferred:
                 score += 100
-            candidates.append(_Candidate(name=dto.name, provider=provider, score=score, config=dto))
+            candidates.append(_Candidate(
+                name=dto.name, provider=provider, score=score, config=dto,
+                spent_models=spent_models,
+            ))
         candidates.sort(key=lambda c: c.score, reverse=True)
         return candidates
 
@@ -558,6 +581,7 @@ class Orchestrator:
         req: ChatCompletionRequest,
         provider_model: Optional[str],
         max_retries: int,
+        has_next_model: bool = False,
     ) -> _AttemptResult:
         started = time.perf_counter()
         last_error: Optional[ProviderError] = None
@@ -569,6 +593,8 @@ class Orchestrator:
                 return _AttemptResult(response=resp, error=None, latency_ms=latency_ms)
             except ProviderError as e:
                 last_error = e
+                if has_next_model and e.is_saturated:
+                    break  # a sibling model beats waiting for this one
                 if e.is_transient and attempt < attempts_budget:
                     delay = self._retry_delay(e, attempt)
                     log.info(
@@ -595,14 +621,18 @@ class Orchestrator:
         An explicit model from the client is passed through untouched -- we
         never silently swap what the caller asked for. Otherwise: configured
         default, then the catalog's fallback chain, minus cooling models.
+        Models that spent their own daily token budget are never tried.
         """
         if self._cooldowns.reason(user_id, cand.name, _PROVIDER_WIDE):
             return []
         if provider_model is not None:
-            return [provider_model]
+            return [] if provider_model in cand.spent_models else [provider_model]
         chain = catalog.model_chain(cand.name, cand.config.default_model)
         if not chain:
             return [None]  # unknown provider: adapter picks its own default
+        chain = [m for m in chain if m not in cand.spent_models]
+        if not chain:
+            return []
         reasons = {m: self._cooldowns.reason(user_id, cand.name, m) for m in chain}
         alive = [m for m in chain if reasons[m] is None]
         if alive:
@@ -624,7 +654,7 @@ class Orchestrator:
         if (
             err.kind in (ErrorKind.RATE_LIMITED, ErrorKind.QUOTA_EXHAUSTED)
             and err.status != 402  # credits are per account, never per model
-            and catalog.quota_scope(provider) == "model"
+            and (catalog.quota_scope(provider) == "model" or err.is_upstream_throttle)
         ):
             seconds = quarantine_seconds_for(err) or RATE_LIMIT_DEFAULT_QUARANTINE_S
             reason = "rate_limited" if err.kind == ErrorKind.RATE_LIMITED else "quota"
@@ -697,7 +727,9 @@ class Orchestrator:
         started = time.perf_counter()
         result: Optional[_AttemptResult] = None
         for i, model in enumerate(models):
-            result = await self._try_with_retry(cand, req, model, max_retries)
+            result = await self._try_with_retry(
+                cand, req, model, max_retries, has_next_model=i + 1 < len(models),
+            )
             if result.response is not None:
                 self._note_rate_limit(
                     user_id, cand.name, model or result.response.model,
@@ -953,7 +985,7 @@ class Orchestrator:
         unhealthy: list[str] = []
         candidates = await self._rank(
             user_id, user_provider_repo, rate_repo, definition, req.preferred_provider,
-            unhealthy=unhealthy,
+            unhealthy=unhealthy, usage_repo=usage_repo,
         )
         if not candidates:
             raise self._no_candidates_error(unhealthy)
@@ -1109,7 +1141,7 @@ class Orchestrator:
         unhealthy: list[str] = []
         candidates = await self._rank(
             user_id, user_provider_repo, rate_repo, definition, req.preferred_provider,
-            unhealthy=unhealthy,
+            unhealthy=unhealthy, usage_repo=usage_repo,
         )
         if not candidates:
             raise self._no_candidates_error(unhealthy)
