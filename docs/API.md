@@ -78,7 +78,7 @@ HTTP status mapping (from `main.py::_KIND_TO_STATUS`):
 | `client_error` | 400 |
 | `auth`, `server_error`, `parsing`, `empty_response`, `content_filtered`, `model_unavailable`, `unknown` | 502 |
 | `rate_limited`, `quota_exhausted` | 503 |
-| `network` | 504 |
+| `network`, `deadline` | 504 |
 
 Two kinds trigger internal fallback but almost never reach the client
 with their own HTTP status (a successful fallback masks them):
@@ -791,6 +791,7 @@ Stored directly in the `app_config` singleton row; no dedicated endpoint yet
 |---|---|---|
 | `provider_max_retries` | `1` | Retries per provider for transient errors (SERVER_ERROR, NETWORK, EMPTY_RESPONSE) before falling back to the next candidate. Total attempts per provider = `1 + provider_max_retries`. |
 | `stream_idle_timeout_s` | `45.0` | Seconds the orchestrator waits between SSE chunks from a provider before treating the stream as stalled. Triggers fallback if no content has been flushed to the client yet. |
+| `request_deadline_s` | `90.0` | Seconds a chat request may spend looking for an answer, across every provider. Then it ends with `kind: deadline` (504). `0` = no limit. A stream that has started is not cut. |
 | `circuit_breaker_threshold` | `3` | Consecutive non-benign failures (SERVER_ERROR, NETWORK, PARSING, UNKNOWN) that trip the breaker for a `(user_id, provider)` pair. |
 | `circuit_breaker_window_s` | `300` | Sliding window for the streak. Older failures are forgotten so isolated blips don't accumulate. |
 | `circuit_breaker_base_cooldown_s` | `30` | First cooldown after a trip. |

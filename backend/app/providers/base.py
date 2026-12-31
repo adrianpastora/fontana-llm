@@ -67,6 +67,7 @@ class ErrorKind(str, Enum):
     PARSING = "parsing"           # response shape changed — likely a bug
     EMPTY_RESPONSE = "empty_response"   # 200 OK but content empty/whitespace — fallback
     CONTENT_FILTERED = "content_filtered"  # provider blocked output (safety/filter) — fallback
+    DEADLINE = "deadline"         # we hung up: the request's own time limit, not the provider's fault
     UNKNOWN = "unknown"
 
 
@@ -139,6 +140,7 @@ class ProviderError(Exception):
             ErrorKind.CONTENT_FILTERED,
             ErrorKind.MODEL_UNAVAILABLE,
             ErrorKind.QUOTA_EXHAUSTED,
+            ErrorKind.DEADLINE,
         }
 
 

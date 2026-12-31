@@ -26,6 +26,7 @@ _KIND_TO_STATUS = {
     ErrorKind.CLIENT_ERROR: 400,
     ErrorKind.SERVER_ERROR: 502,
     ErrorKind.NETWORK:      504,
+    ErrorKind.DEADLINE:     504,
     ErrorKind.PARSING:      502,
     ErrorKind.UNKNOWN:      502,
     ErrorKind.MODEL_UNAVAILABLE: 502,

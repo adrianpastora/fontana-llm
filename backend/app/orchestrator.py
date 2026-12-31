@@ -10,17 +10,20 @@ filtered response. Each attempt (success or failure) lands in
 from __future__ import annotations
 
 import asyncio
+import math
 import random
 import re
 import time
 import uuid
 from dataclasses import dataclass, replace
-from typing import AsyncIterator, Optional
+from typing import AsyncIterator, Callable, Optional
 
 import httpx
 
 from .auto_strategy import AutoSignal, detect_auto_strategy
+from .deadline import Deadline, cut_error, out_of_time
 from .logging_config import get_logger
+from .output_limits import OutputLimits
 from .rate_counters import RateCounterStore
 from . import strategy_dsl
 from .virtual_models import DEFAULT_VIRTUAL_MODEL, is_virtual_model, resolve_virtual_model
@@ -236,6 +239,7 @@ class Orchestrator:
         # In-memory rate counters — avoids COUNT over rate_events on hot path
         self._counter_store = RateCounterStore()
         self._cooldowns = _ModelCooldowns()
+        self._output_limits = OutputLimits()
         # Consecutive RATE_LIMITED per (user, provider). Some providers send
         # a tiny or missing wait hint while a longer limit is in force (e.g.
         # Mistral answering 429 to every call); escalating stops us from
@@ -582,21 +586,29 @@ class Orchestrator:
         provider_model: Optional[str],
         max_retries: int,
         has_next_model: bool = False,
+        until: float = math.inf,
     ) -> _AttemptResult:
+        """``until`` (time.monotonic) is when to hang up, retries included."""
         started = time.perf_counter()
         last_error: Optional[ProviderError] = None
         attempts_budget = max(0, max_retries)
         for attempt in range(attempts_budget + 1):
+            allowed_s = until - time.monotonic()
+            timer = asyncio.timeout(None if allowed_s == math.inf else allowed_s)
             try:
-                resp = await self._attempt(cand.provider, req, provider_model)
+                async with timer:
+                    resp = await self._attempt(cand.provider, req, provider_model)
                 latency_ms = int((time.perf_counter() - started) * 1000)
                 return _AttemptResult(response=resp, error=None, latency_ms=latency_ms)
             except ProviderError as e:
                 last_error = e
                 if has_next_model and e.is_saturated:
                     break  # a sibling model beats waiting for this one
-                if e.is_transient and attempt < attempts_budget:
-                    delay = self._retry_delay(e, attempt)
+                delay = self._retry_delay(e, attempt)
+                if (
+                    e.is_transient and attempt < attempts_budget
+                    and time.monotonic() + delay < until
+                ):
                     log.info(
                         "retrying transient error",
                         provider=cand.name, kind=e.kind.value,
@@ -608,20 +620,26 @@ class Orchestrator:
                     continue
                 break
             except Exception as e:  # noqa: BLE001
-                last_error = ProviderError(cand.name, str(e), kind=ErrorKind.UNKNOWN)
+                if timer.expired():
+                    # Cut while retrying: the first failure is the real one.
+                    last_error = last_error or cut_error(cand.name, allowed_s)
+                else:
+                    last_error = ProviderError(cand.name, str(e), kind=ErrorKind.UNKNOWN)
                 break
         latency_ms = int((time.perf_counter() - started) * 1000)
         return _AttemptResult(response=None, error=last_error, latency_ms=latency_ms)
 
     def _models_for(
         self, user_id: int, cand: _Candidate, provider_model: Optional[str],
+        max_tokens: Optional[int] = None,
     ) -> list[Optional[str]]:
         """Models to try, in order, for one candidate. Empty -> skip provider.
 
         An explicit model from the client is passed through untouched -- we
         never silently swap what the caller asked for. Otherwise: configured
         default, then the catalog's fallback chain, minus cooling models.
-        Models that spent their own daily token budget are never tried.
+        Models that spent their own daily token budget are never tried; those
+        without output tokens left this minute only if asked for by name.
         """
         if self._cooldowns.reason(user_id, cand.name, _PROVIDER_WIDE):
             return []
@@ -636,12 +654,29 @@ class Orchestrator:
         reasons = {m: self._cooldowns.reason(user_id, cand.name, m) for m in chain}
         alive = [m for m in chain if reasons[m] is None]
         if alive:
-            return alive
+            return [
+                m for m in alive
+                if self._output_limits.fits((user_id, cand.name, m), max_tokens)
+            ]
         # Everything cooling. Quota cool-downs end on their own; a stale
         # "unavailable" memory is worth one probe so it can self-heal.
         if all(r == "unavailable" for r in reasons.values()):
             return chain[:1]
         return []
+
+    def _can_serve(
+        self, user_id: int, cand: _Candidate, provider_model: Optional[str],
+        max_tokens: Optional[int],
+    ) -> bool:
+        """Best guess, without asking the database, of whether ``cand`` would
+        take this request. Decides if time has to be kept for it."""
+        rpm, rpd = self._counter_store.counts(user_id, cand.name)
+        cfg = cand.config
+        if cfg.rpm_limit is not None and rpm >= cfg.rpm_limit:
+            return False
+        if cfg.rpd_limit is not None and rpd >= cfg.rpd_limit:
+            return False
+        return bool(self._models_for(user_id, cand, provider_model, max_tokens))
 
     @staticmethod
     def _model_skip(provider: str, err: Optional[ProviderError]) -> Optional[tuple[float, str]]:
@@ -686,6 +721,12 @@ class Orchestrator:
                 reason=reason, seconds=round(seconds, 1), trying_next=nxt,
             )
 
+    def _learn_output_limit(
+        self, user_id: int, provider: str, model: Optional[str], err: ProviderError,
+    ) -> None:
+        if model and err.kind == ErrorKind.RATE_LIMITED:
+            self._output_limits.learn((user_id, provider, model), err.message)
+
     def _note_rate_limit(
         self,
         user_id: int,
@@ -720,17 +761,36 @@ class Orchestrator:
         models: list[Optional[str]],
         max_retries: int,
         explicit_model: bool = False,
+        deadline: Optional[Deadline] = None,
+        others_left: bool = False,
     ) -> _AttemptResult:
         """Run _try_with_retry over the candidate's model chain, moving on to
         the next model when the error belongs to the model (retired, or its
         own rate-limit bucket is empty) rather than to the provider."""
         started = time.perf_counter()
+        deadline = deadline or Deadline(0)
+        first_until, rest_until = deadline.for_provider(others_left)
         result: Optional[_AttemptResult] = None
         for i, model in enumerate(models):
+            previous = result.error if result is not None else None
+            if previous is not None and deadline.too_late(rest_until):
+                log.info("no time for the provider's next model", provider=cand.name, model=model)
+                result.error = out_of_time(previous)
+                break
             result = await self._try_with_retry(
                 cand, req, model, max_retries, has_next_model=i + 1 < len(models),
+                until=first_until if i == 0 else rest_until,
             )
+            if result.error is not None:
+                self._learn_output_limit(user_id, cand.name, model, result.error)
+                if result.error.kind == ErrorKind.DEADLINE and previous is not None:
+                    result.error = out_of_time(previous)
+                    break
             if result.response is not None:
+                self._output_limits.spent(
+                    (user_id, cand.name, model or result.response.model),
+                    result.response.completion_tokens,
+                )
                 self._note_rate_limit(
                     user_id, cand.name, model or result.response.model,
                     result.response.rate_limit,
@@ -810,6 +870,9 @@ class Orchestrator:
                 app_cfg=app_cfg,
                 pricing_repo=pricing_repo,
             )
+            # Before the next provider is called, and kept even if the request
+            # ends in an error (the router rolls the session back then).
+            await rate_repo.end_transaction()
         except Exception:  # noqa: BLE001
             log.error(
                 "commit_attempt_failed",
@@ -920,7 +983,11 @@ class Orchestrator:
         pricing_repo: Optional[PricingRepository] = None,
     ) -> ChatCompletionResponse:
         args = (user_id, user_provider_repo, config_repo, rate_repo, usage_repo, strategy_repo)
-        kwargs = {"client_hash": client_hash, "pricing_repo": pricing_repo}
+        # The time limit covers both tries.
+        kwargs = {
+            "client_hash": client_hash, "pricing_repo": pricing_repo,
+            "started": time.monotonic(),
+        }
         try:
             return await self._chat_once(req, *args, **kwargs)
         except ProviderError as e:
@@ -942,7 +1009,11 @@ class Orchestrator:
         pricing_repo: Optional[PricingRepository] = None,
     ) -> AsyncIterator[dict]:
         args = (user_id, user_provider_repo, config_repo, rate_repo, usage_repo, strategy_repo)
-        kwargs = {"client_hash": client_hash, "pricing_repo": pricing_repo}
+        # The time limit covers both tries.
+        kwargs = {
+            "client_hash": client_hash, "pricing_repo": pricing_repo,
+            "started": time.monotonic(),
+        }
         yielded = False
         try:
             async for chunk in self._stream_once(req, *args, **kwargs):
@@ -968,8 +1039,10 @@ class Orchestrator:
         strategy_repo: StrategyRepository,
         client_hash: Optional[str] = None,
         pricing_repo: Optional[PricingRepository] = None,
+        started: Optional[float] = None,
     ) -> ChatCompletionResponse:
         app_cfg = await config_repo.get_app_config()
+        deadline = Deadline(app_cfg.request_deadline_s, started)
         strategy, definition, signal, virtual_model_id, provider_model = await self._resolve_strategy(req, strategy_repo)
         if signal:
             log.info(
@@ -996,13 +1069,17 @@ class Orchestrator:
         fallback_chain: list[str] = []
         skipped: list[str] = []
         client_error_providers = 0
+        timed_out = False
         last_error: Optional[ProviderError] = None
         use_fallback = req.fallback and app_cfg.enable_fallback
         attempts = candidates if use_fallback else candidates[:1]
         started_total = time.perf_counter()
 
-        for cand in attempts:
-            models = self._models_for(user_id, cand, provider_model)
+        for position, cand in enumerate(attempts):
+            if deadline.too_late():
+                timed_out = True
+                break
+            models = self._models_for(user_id, cand, provider_model, req.max_tokens)
             if not models:
                 log.info("provider cooling down, skipping", provider=cand.name)
                 skipped.append(cand.name)
@@ -1010,6 +1087,7 @@ class Orchestrator:
             reservation = await rate_repo.try_reserve(
                 user_id, cand.name, cand.config.rpm_limit, cand.config.rpd_limit
             )
+            await rate_repo.end_transaction()
             if reservation is None:
                 log.info("provider over capacity, skipping", provider=cand.name)
                 skipped.append(cand.name)
@@ -1040,6 +1118,11 @@ class Orchestrator:
                 result = await self._try_models(
                     user_id, cand, req, models, max_retries,
                     explicit_model=provider_model is not None,
+                    deadline=deadline,
+                    others_left=any(
+                        self._can_serve(user_id, c, provider_model, req.max_tokens)
+                        for c in attempts[position + 1:]
+                    ),
                 )
                 await self._commit_attempt(
                     rate_repo, usage_repo, reservation, result,
@@ -1059,6 +1142,7 @@ class Orchestrator:
                 if not reservation_settled:
                     try:
                         await rate_repo.rollback(reservation)
+                        await rate_repo.end_transaction()
                     except Exception:  # noqa: BLE001
                         log.warning(
                             "reservation rollback failed",
@@ -1120,7 +1204,7 @@ class Orchestrator:
                 if client_error_providers >= self._MAX_CLIENT_ERROR_PROVIDERS:
                     break
 
-        raise self._exhausted_error(last_error, skipped)
+        raise self._exhausted_error(last_error, skipped, deadline if timed_out else None)
 
     # ──────────────── public: streaming ────────────────
 
@@ -1135,8 +1219,10 @@ class Orchestrator:
         strategy_repo: StrategyRepository,
         client_hash: Optional[str] = None,
         pricing_repo: Optional[PricingRepository] = None,
+        started: Optional[float] = None,
     ) -> AsyncIterator[dict]:
         app_cfg = await config_repo.get_app_config()
+        deadline = Deadline(app_cfg.request_deadline_s, started)
         strategy, definition, _, virtual_model_id, provider_model = await self._resolve_strategy(req, strategy_repo)
         unhealthy: list[str] = []
         candidates = await self._rank(
@@ -1156,19 +1242,24 @@ class Orchestrator:
         last_error: Optional[ProviderError] = None
         skipped: list[str] = []
         client_error_providers = 0
+        timed_out = False
         fallback_position = 0
         explicit_model = provider_model is not None
 
-        for cand in attempts:
+        for position, cand in enumerate(attempts):
             if not cand.provider.supports_streaming:
                 continue
-            models = self._models_for(user_id, cand, provider_model)
+            if deadline.too_late():
+                timed_out = True
+                break
+            models = self._models_for(user_id, cand, provider_model, req.max_tokens)
             if not models:
                 skipped.append(cand.name)
                 continue
             reservation = await rate_repo.try_reserve(
                 user_id, cand.name, cand.config.rpm_limit, cand.config.rpd_limit
             )
+            await rate_repo.end_transaction()
             if reservation is None:
                 skipped.append(cand.name)
                 continue
@@ -1186,9 +1277,18 @@ class Orchestrator:
             stream_iter = None
             idle_timeout = getattr(app_cfg, "stream_idle_timeout_s", 45.0)
             all_models_unavailable = False
+            first_until, rest_until = deadline.for_provider(any(
+                c.provider.supports_streaming
+                and self._can_serve(user_id, c, provider_model, req.max_tokens)
+                for c in attempts[position + 1:]
+            ))
+            previous: Optional[ProviderError] = None  # what the last model failed with
             try:
                 try:
                     for model_idx, model in enumerate(models):
+                        if previous is not None and deadline.too_late(rest_until):
+                            raise out_of_time(previous)
+                        until = first_until if model_idx == 0 else rest_until
                         # Chunks without text (role header, finish marker) are
                         # held back until real content arrives, so a stream
                         # that ends empty — typically a reasoning model that
@@ -1203,7 +1303,11 @@ class Orchestrator:
                             client=self._client,
                         )
                         try:
-                            async for chunk in self._pump_stream(stream_iter, cand.name, idle_timeout):
+                            async for chunk in self._pump_stream(
+                                stream_iter, cand.name, idle_timeout,
+                                # Once the client is reading, only silence ends it.
+                                until=lambda: math.inf if first_chunk_sent else until,
+                            ):
                                 if ttfb_ms is None:
                                     ttfb_ms = int((time.perf_counter() - started) * 1000)
                                 last_finish = chunk.finish_reason or last_finish
@@ -1247,6 +1351,10 @@ class Orchestrator:
                         except ProviderError as e:
                             if first_chunk_sent:
                                 raise
+                            self._learn_output_limit(user_id, cand.name, model, e)
+                            if e.kind == ErrorKind.DEADLINE and previous is not None:
+                                raise out_of_time(previous) from e
+                            previous = e
                             nxt = models[model_idx + 1] if model_idx + 1 < len(models) else None
                             skip = self._model_skip(cand.name, e)
                             if skip is None:
@@ -1281,6 +1389,10 @@ class Orchestrator:
                     provider_call_duration_seconds.labels(provider=cand.name).observe(latency_ms / 1000.0)
                     provider_calls_total.labels(provider=cand.name, outcome="success").inc()
                     self._rate_limit_ok(user_id, cand.name)
+                    if model or model_seen:
+                        self._output_limits.spent(
+                            (user_id, cand.name, model or model_seen), completion_tokens,
+                        )
                     await rate_repo.commit(
                         reservation, latency_ms, ok=True,
                         prompt_tokens=prompt_tokens,
@@ -1310,6 +1422,7 @@ class Orchestrator:
                             cost_usd=cost_usd,
                         )
                     )
+                    await rate_repo.end_transaction()
                     yield self._format_sse_done(completion_id, created, cand.name, strategy)
                     return
                 except ProviderError as e:
@@ -1337,6 +1450,7 @@ class Orchestrator:
                             user_id=user_id,
                         )
                     )
+                    await rate_repo.end_transaction()
                     last_error = e
                     if first_chunk_sent:
                         raise
@@ -1356,6 +1470,7 @@ class Orchestrator:
                 if not reservation_settled:
                     try:
                         await rate_repo.rollback(reservation)
+                        await rate_repo.end_transaction()
                     except Exception:  # noqa: BLE001
                         log.warning(
                             "reservation rollback failed",
@@ -1367,21 +1482,25 @@ class Orchestrator:
                 if stream_iter is not None:
                     await self._aclose_quietly(stream_iter)
 
-        raise self._exhausted_error(last_error, skipped)
+        raise self._exhausted_error(last_error, skipped, deadline if timed_out else None)
 
     @staticmethod
     async def _pump_stream(
         stream_iter: AsyncIterator[StreamChunk], provider: str, idle_timeout: float,
+        until: Callable[[], float] = lambda: math.inf,
     ) -> AsyncIterator[StreamChunk]:
-        """Re-yield chunks from an adapter stream with a per-chunk idle timeout.
+        """Re-yield chunks from an adapter stream with a per-chunk idle timeout,
+        hanging up at ``until()`` (time.monotonic) at the latest.
 
         Manual iteration so a provider that goes silent after accepting the
         request can't hang the coroutine indefinitely.
         """
+        started = time.monotonic()
         while True:
+            left = until() - time.monotonic()
             try:
                 chunk = await asyncio.wait_for(
-                    stream_iter.__anext__(), timeout=idle_timeout
+                    stream_iter.__anext__(), timeout=min(idle_timeout, left)
                 )
             except StopAsyncIteration:
                 return
@@ -1389,6 +1508,8 @@ class Orchestrator:
                 # Close the upstream generator; it owns the httpx stream
                 # context and must release it.
                 await Orchestrator._aclose_quietly(stream_iter)
+                if left < idle_timeout:
+                    raise cut_error(provider, time.monotonic() - started) from te
                 raise ProviderError(
                     provider,
                     f"stream idle for {idle_timeout}s",
@@ -1422,8 +1543,17 @@ class Orchestrator:
     @staticmethod
     def _exhausted_error(
         last_error: Optional[ProviderError], skipped: list[str],
+        expired: Optional[Deadline] = None,
     ) -> ProviderError:
-        """Final error once every candidate failed or was skipped."""
+        """Final error once every candidate failed or was skipped, or the
+        request's time (``expired``) ran out before trying them all."""
+        if expired is not None:
+            last = f"; last: [{last_error.provider}] {last_error.message}" if last_error else ""
+            return ProviderError(
+                "orchestrator",
+                f"no provider answered within {expired.total_s:g} s{last}",
+                kind=ErrorKind.DEADLINE,
+            )
         if last_error is not None:
             note = f" (skipped at capacity/quarantined: {', '.join(skipped)})" if skipped else ""
             return ProviderError(

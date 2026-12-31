@@ -212,7 +212,7 @@ Exposed at `GET /metrics` (public, no auth). Metric inventory:
 - `freeai_provider_calls_total{provider, outcome}` — counter. Outcomes:
   `success`, `server_error`, `rate_limited`, `auth`, `network`,
   `client_error`, `parsing`, `empty_response`, `content_filtered`,
-  `unknown`.
+  `deadline`, `unknown`.
 - `freeai_provider_call_duration_seconds{provider}` — histogram, buckets
   `(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60)`
 
@@ -530,6 +530,19 @@ already flushed, in which case the stream is aborted with the client. Tune
 via `app_config.stream_idle_timeout_s`. A value too low (e.g. 10s) will
 cut off legitimately slow responses from reasoning models; too high
 (>2min) lets a dead upstream hold the client forever.
+
+### Requests that take too long or end in `deadline`
+
+A chat request may look for an answer for 90 s in total. If clients get
+`kind: deadline` (504), the providers were too slow: check
+`freeai_provider_call_duration_seconds` and lower the priority of the slow one.
+To change the limit (`0` removes it; applies from the next request):
+
+```sql
+UPDATE app_config SET request_deadline_s = 120;
+```
+
+Keep it below the timeout of your clients and reverse proxy.
 
 ### Rate counters wrong after a burst of client retries
 

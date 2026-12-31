@@ -114,6 +114,7 @@ async def audio_transcriptions(
         reservation = await rate_repo.try_reserve(
             user_id, provider_name, dto.rpm_limit, dto.rpd_limit,
         )
+        await rate_repo.end_transaction()
         if reservation is None:
             errors.append({"provider": provider_name, "skipped": "at capacity"})
             continue
@@ -147,6 +148,7 @@ async def audio_transcriptions(
                     latency_ms=0, client_hash=client_hash,
                     user_id=user_id, fallback_position=fallback_position,
                 ))
+                await rate_repo.end_transaction()
                 # A malformed request fails everywhere; anything else (bad key,
                 # retired model, spent quota) is provider-specific — try the next.
                 if err.kind == ErrorKind.CLIENT_ERROR:
@@ -156,6 +158,7 @@ async def audio_transcriptions(
             if not reservation_settled:
                 try:
                     await rate_repo.rollback(reservation)
+                    await rate_repo.end_transaction()
                 except Exception:  # noqa: BLE001
                     log.warning(
                         "transcription reservation rollback failed",

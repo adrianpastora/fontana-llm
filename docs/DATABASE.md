@@ -48,6 +48,7 @@ so retention is independent from the catalog rows.)
 | `admin_token_hash` | text nullable | SHA-256 of the admin token (migration 0005). |
 | `provider_max_retries` | int | Default retry budget per provider for transient errors. Overridable per user+provider via `user_providers.max_retries`. Default `1`. (migration 0018) |
 | `stream_idle_timeout_s` | float | Seconds without a chunk before the orchestrator treats a streaming upstream as stalled. Default `45.0`. (migration 0018) |
+| `request_deadline_s` | float | Seconds a chat request may spend looking for an answer, across every provider. `0` = no limit. Default `90.0`. (migration 0026) |
 | `circuit_breaker_threshold` | int | Consecutive non-benign failures that trip the breaker. Default `3`. (migration 0019) |
 | `circuit_breaker_window_s` | int | Sliding window for the streak; older failures are forgotten. Default `300`. (migration 0019) |
 | `circuit_breaker_base_cooldown_s` | int | First cooldown after a trip. Default `30`. (migration 0019) |
@@ -106,7 +107,7 @@ request — keeping it separate avoids row-level contention on the config row
 and lets operators edit provider config without blocking the hot path.
 
 **Benign error kinds** (`rate_limited`, `client_error`, `auth`, `quota_exhausted`,
-`model_unavailable`, `content_filtered`)
+`model_unavailable`, `content_filtered`, `deadline`)
 update `last_error*` but **do not** tick `consecutive_failures` — they're not
 provider health failures, just request-specific refusals. See
 [rate_repo.py:`_BENIGN_ERRORS`](../backend/app/repositories/rate_repo.py).
@@ -324,6 +325,7 @@ you never need to put it in `alembic.ini`.
        the unique partial index uq_decision_jobs_dedupe).
 0025 — decision_maps (unique per pair + version) and decision_approvals
        (state CHECK approved / suspended / revoked).
+0026 — app_config.request_deadline_s (default 90.0; 0 = no limit).
 ```
 
 ### Decision tables (0023-0025)

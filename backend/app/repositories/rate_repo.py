@@ -25,7 +25,7 @@ from ..metrics import provider_circuit_breaker_trips_total
 # passes (see providers.base.quarantine_seconds_for).
 _BENIGN_ERRORS = {
     "rate_limited", "client_error", "content_filtered",
-    "auth", "quota_exhausted", "model_unavailable",
+    "auth", "quota_exhausted", "model_unavailable", "deadline",
 }
 
 
@@ -56,6 +56,12 @@ class ProviderSnapshot:
 class RateRepository:
     def __init__(self, session: AsyncSession):
         self.session = session
+
+    async def end_transaction(self) -> None:
+        """Commit now. A reservation locks the provider's stats row until the
+        transaction ends, granted or not, so anything slow (an upstream call)
+        must come after this or every other request for that provider waits."""
+        await self.session.commit()
 
     # ──────────────── reservation ────────────────
 
@@ -212,8 +218,10 @@ class RateRepository:
         # Sliding window: if the last failure is older than the window, reset
         # the streak before counting this one. Exponential cooldown_level
         # escalates each time the breaker trips; resets on success.
+        # Locked and re-read: other requests may have updated it meanwhile.
         result = await self.session.execute(
             select(ProviderStatsRow).where(pk_filter)
+            .with_for_update().execution_options(populate_existing=True)
         )
         row = result.scalar_one_or_none()
         now = time.time()

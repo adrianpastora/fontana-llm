@@ -13,6 +13,28 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.18.0] — 2026-12-31
+
+### Added
+- **Time limit per chat request.** A request may look for an answer for 90 s
+  across all providers, then fails with the new `kind: deadline` (504). The
+  time is shared out so one slow provider can't use it all, and a stream that
+  has started is not cut. Change it with `app_config.request_deadline_s`
+  (`0` = no limit). Migration 0026.
+
+### Changed
+- **Groq's output tokens per minute are respected.** The limit is learned from
+  Groq's own 429, and the model is skipped while an answer of its usual size
+  would not fit. The provider's next model is used meanwhile.
+
+### Fixed
+- **A slow request no longer blocks the others.** The provider's row stayed
+  locked until the whole request ended, so other requests of the same user for
+  that provider waited, sometimes for minutes. Also applies to embeddings and
+  transcription.
+- **Failures are kept when every provider fails.** Their usage events,
+  quarantines and circuit-breaker counts were discarded with the request.
+
 ## [0.17.1] — 2026-12-30
 
 ### Changed
@@ -806,7 +828,8 @@ infrastructure.
 - Drop the legacy "Sprint N shipped" changelog section from README —
   replaced with a themed Status section.
 
-[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.17.1...HEAD
+[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.18.0...HEAD
+[0.18.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.18.0
 [0.17.1]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.17.1
 [0.17.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.17.0
 [0.12.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.12.0

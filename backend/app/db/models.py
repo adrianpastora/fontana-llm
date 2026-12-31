@@ -49,6 +49,8 @@ class AppConfigRow(Base):
     admin_token_hash: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     provider_max_retries: Mapped[int] = mapped_column(Integer, default=1, nullable=False)
     stream_idle_timeout_s: Mapped[float] = mapped_column(Float, default=45.0, nullable=False)
+    # Max seconds a chat request may spend across providers; 0 = no limit.
+    request_deadline_s: Mapped[float] = mapped_column(Float, default=90.0, nullable=False)
     circuit_breaker_threshold: Mapped[int] = mapped_column(Integer, default=3, nullable=False)
     circuit_breaker_window_s: Mapped[int] = mapped_column(Integer, default=300, nullable=False)
     circuit_breaker_base_cooldown_s: Mapped[int] = mapped_column(Integer, default=30, nullable=False)

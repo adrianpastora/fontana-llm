@@ -222,7 +222,7 @@ métricas:
 - `freeai_provider_calls_total{provider, outcome}`: contador. Valores de
   outcome: `success`, `server_error`, `rate_limited`, `auth`, `network`,
   `client_error`, `parsing`, `empty_response`, `content_filtered`,
-  `unknown`.
+  `deadline`, `unknown`.
 - `freeai_provider_call_duration_seconds{provider}`: histograma, buckets
   `(0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 30, 60)`
 
@@ -556,6 +556,20 @@ cliente. Ajústalo con `app_config.stream_idle_timeout_s`. Un valor demasiado
 bajo (p. ej. 10 s) cortará respuestas legítimamente lentas de modelos de
 razonamiento; uno demasiado alto (más de 2 min) deja que un proveedor caído
 retenga al cliente indefinidamente.
+
+### Peticiones que tardan demasiado o terminan en `deadline`
+
+Una petición de chat puede buscar respuesta durante 90 s en total. Si los
+clientes reciben `kind: deadline` (504), los proveedores han sido demasiado
+lentos: mira `freeai_provider_call_duration_seconds` y baja la prioridad del
+lento. Para cambiar el límite (`0` lo quita; se aplica desde la siguiente
+petición):
+
+```sql
+UPDATE app_config SET request_deadline_s = 120;
+```
+
+Mantenlo por debajo del timeout de tus clientes y de tu proxy inverso.
 
 ### Contadores de límite de peticiones incorrectos tras una ráfaga de reintentos del cliente
 

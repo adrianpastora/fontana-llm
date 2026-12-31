@@ -231,11 +231,12 @@ Todo adaptador de proveedor debe traducir cualquier fallo a un
 | `PARSING` | forma de respuesta inesperada, 5 o más tramas de stream malformadas | no | sí | sí, suma al circuit breaker |
 | `EMPTY_RESPONSE` | 200 OK con `content=""` y sin `tool_calls` | sí | sí | sí, suma al circuit breaker |
 | `CONTENT_FILTERED` | `finish_reason="content_filter"`, `SAFETY` de Gemini, etc. | no | sí (salvo que el primer chunk ya se haya enviado a mitad del stream) | **no**: el proveedor está vivo, simplemente rechazó este prompt |
+| `DEADLINE` | cortamos al proveedor antes de 30 s para respetar `request_deadline_s` (a partir de 30 s es un timeout `NETWORK`) | no | sí, si queda tiempo | **no**: no dice nada del proveedor |
 | `UNKNOWN` | excepción inesperada | no | sí | sí, suma al circuit breaker |
 
 Las reglas viven en `rate_repo.commit()`:
-`rate_limited`, `client_error`, `auth`, `quota_exhausted`, `model_unavailable`
-y `content_filtered` son **benignos**. Nunca los usamos como prueba de que el
+`rate_limited`, `client_error`, `auth`, `quota_exhausted`, `model_unavailable`,
+`content_filtered` y `deadline` son **benignos**. Nunca los usamos como prueba de que el
 proveedor no está sano, y no cuentan para la racha del circuit breaker.
 Los periodos de cuarentena anteriores salen de
 `providers.base.quarantine_seconds_for`, que comparten chat, streaming,
@@ -290,6 +291,36 @@ reiniciar:
 intermedio; un solo éxito lo reinicia. Así tienes un backoff exponencial para un
 proveedor realmente roto y una recuperación instantánea cuando vuelve a
 funcionar.
+
+### Tokens de salida por minuto
+
+Groq limita algunos modelos por tokens de salida por minuto y solo lo dice en
+el propio 429. `output_limits.py` lee de ese error el límite y lo consumido,
+cuenta los tokens de las respuestas siguientes y se salta el modelo mientras no
+quepa una respuesta de su tamaño habitual. Mientras tanto se usa el siguiente
+modelo de la cadena. Un modelo que el cliente pide por su nombre siempre se
+intenta. El límite se guarda en memoria 24 h; tras un reinicio, el primer 429
+lo vuelve a enseñar.
+
+### Tiempo máximo por petición
+
+Una petición de chat tiene `app_config.request_deadline_s` (90 s por defecto,
+`0` = sin límite) para encontrar respuesta, sumando proveedores y reintentos
+(`deadline.py`). Mientras queden otros proveedores, el primer modelo de cada uno
+puede usar hasta 2/3 del tiempo restante, y sus demás modelos solo se prueban
+dentro de la primera mitad. El último proveedor puede usar todo lo que quede. Si
+se acaba el tiempo, la petición falla con `ErrorKind.DEADLINE` (504). A un
+stream que ya ha empezado a enviar texto no se le aplica, solo el timeout de
+inactividad de más abajo.
+
+### Transacciones
+
+`freeai_try_reserve` bloquea la fila de `provider_stats` del proveedor hasta que
+termina la transacción, incluso cuando rechaza. Por eso el orquestador, los
+embeddings y la transcripción confirman justo después de reservar y después de
+registrar cada intento (`rate_repo.end_transaction()`). Nunca llames a un
+proveedor con esa transacción abierta: las demás peticiones del usuario a ese
+proveedor se quedarían esperando.
 
 ### Robustez del streaming
 

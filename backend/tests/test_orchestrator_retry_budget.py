@@ -5,6 +5,8 @@ of attempts made against a failing provider without needing a real database.
 """
 from __future__ import annotations
 
+import asyncio
+import time
 from dataclasses import dataclass
 
 import pytest
@@ -172,6 +174,21 @@ async def test_resolve_cost_without_repo_returns_none():
         None, provider="groq", model="m", prompt_tokens=100, completion_tokens=100,
     )
     assert cost is None
+
+
+@pytest.mark.asyncio
+async def test_a_retry_cut_by_the_deadline_reports_the_first_failure():
+    class _FailsThenHangs(_CountingProvider):
+        async def complete(self, *a, **kw):
+            if self.calls:
+                await asyncio.sleep(30)
+            return await super().complete(*a, **kw)
+
+    result = await Orchestrator()._try_with_retry(
+        _cand(_FailsThenHangs(failures_before_success=1)), _req(), None, max_retries=2,
+        until=time.monotonic() + 3,
+    )
+    assert result.error.kind == ErrorKind.SERVER_ERROR
 
 
 @pytest.mark.asyncio

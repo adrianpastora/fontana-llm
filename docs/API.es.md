@@ -78,7 +78,7 @@ Correspondencia con los códigos de estado HTTP (de `main.py::_KIND_TO_STATUS`):
 | `client_error` | 400 |
 | `auth`, `server_error`, `parsing`, `empty_response`, `content_filtered`, `model_unavailable`, `unknown` | 502 |
 | `rate_limited`, `quota_exhausted` | 503 |
-| `network` | 504 |
+| `network`, `deadline` | 504 |
 
 Dos tipos activan el respaldo (fallback) interno, pero casi nunca llegan al cliente
 con su propio estado HTTP (un respaldo exitoso los enmascara):
@@ -791,6 +791,7 @@ edítalos mediante SQL o un futuro panel de administración. Los valores por def
 |---|---|---|
 | `provider_max_retries` | `1` | Reintentos por proveedor ante errores transitorios (SERVER_ERROR, NETWORK, EMPTY_RESPONSE) antes de pasar al siguiente candidato. Intentos totales por proveedor = `1 + provider_max_retries`. |
 | `stream_idle_timeout_s` | `45.0` | Segundos que el orquestador espera entre fragmentos SSE de un proveedor antes de considerar que el stream se ha bloqueado. Activa el respaldo si todavía no se ha enviado contenido al cliente. |
+| `request_deadline_s` | `90.0` | Segundos que una petición de chat puede pasar buscando respuesta, sumando todos los proveedores. Después termina con `kind: deadline` (504). `0` = sin límite. Un stream que ya ha empezado no se corta. |
 | `circuit_breaker_threshold` | `3` | Fallos consecutivos no benignos (SERVER_ERROR, NETWORK, PARSING, UNKNOWN) que disparan el interruptor para un par `(user_id, provider)`. |
 | `circuit_breaker_window_s` | `300` | Ventana deslizante de la racha. Los fallos más antiguos se olvidan para que los tropiezos aislados no se acumulen. |
 | `circuit_breaker_base_cooldown_s` | `30` | Primer enfriamiento tras un disparo. |

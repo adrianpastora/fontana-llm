@@ -223,11 +223,12 @@ Every provider adapter must translate any failure into a
 | `PARSING` | unexpected response shape, 5+ malformed stream frames | no | yes | yes, ticks circuit breaker |
 | `EMPTY_RESPONSE` | 200 OK with `content=""` and no `tool_calls` | yes | yes | yes, ticks circuit breaker |
 | `CONTENT_FILTERED` | `finish_reason="content_filter"`, Gemini `SAFETY`/etc. | no | yes (unless first chunk already sent mid-stream) | **no** — provider is alive, just refused this prompt |
+| `DEADLINE` | we hung up on the provider in under 30 s to respect `request_deadline_s` (after 30 s it is a `NETWORK` timeout) | no | yes, if time is left | **no** — it says nothing about the provider |
 | `UNKNOWN` | unexpected exception | no | yes | yes, ticks circuit breaker |
 
 The rules live in `rate_repo.commit()`:
-`rate_limited`, `client_error`, `auth`, `quota_exhausted`, `model_unavailable`
-and `content_filtered` are **benign**. We never use them as evidence that the
+`rate_limited`, `client_error`, `auth`, `quota_exhausted`, `model_unavailable`,
+`content_filtered` and `deadline` are **benign**. We never use them as evidence that the
 provider is unhealthy, and they don't count toward the circuit-breaker streak.
 The quarantine periods above come from `providers.base.quarantine_seconds_for`,
 which chat, streaming, embeddings and transcription share.
@@ -276,6 +277,33 @@ time so operators can tune them without restarting:
 without a success in between; a single success resets it. That gives you
 exponential backoff for a genuinely broken provider while healing
 instantly when it recovers.
+
+### Output tokens per minute
+
+Groq limits some models by output tokens per minute and only says so in the
+429 itself. `output_limits.py` reads the limit and the usage from that error,
+counts the tokens of later answers, and skips the model while an answer of its
+usual size would not fit. The next model in the chain is used meanwhile. A
+model the client asked for by name is always tried. The limit is kept in
+memory for 24 h; after a restart, the first 429 teaches it again.
+
+### Request deadline
+
+A chat request has `app_config.request_deadline_s` (default 90 s, `0` = no
+limit) to find an answer, across all providers and retries (`deadline.py`).
+While other providers are left, a provider's first model may use up to 2/3 of
+the time remaining, and its further models only run within the first half. The
+last provider may use all that is left. When time runs out the request fails
+with `ErrorKind.DEADLINE` (504). A stream that has started sending text is no
+longer subject to it, only to the idle timeout below.
+
+### Transactions
+
+`freeai_try_reserve` locks the provider's `provider_stats` row until the
+transaction ends, even when it refuses. The orchestrator, embeddings and
+transcription therefore commit right after reserving and after recording each
+attempt (`rate_repo.end_transaction()`). Never call a provider with that
+transaction open: every other request of the user for that provider would wait.
 
 ### Streaming robustness
 

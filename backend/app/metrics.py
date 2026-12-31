@@ -20,7 +20,7 @@ http_request_duration_seconds = Histogram(
 provider_calls_total = Counter(
     "freeai_provider_calls_total",
     "Calls dispatched to a provider",
-    ["provider", "outcome"],  # outcome: success | server_error | rate_limited | auth | network | client_error | parsing | empty_response | content_filtered | model_unavailable | quota_exhausted | unknown
+    ["provider", "outcome"],  # outcome: success | server_error | rate_limited | auth | network | client_error | parsing | empty_response | content_filtered | model_unavailable | quota_exhausted | deadline | unknown
 )
 
 provider_circuit_breaker_trips_total = Counter(

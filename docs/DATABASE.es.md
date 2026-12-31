@@ -48,6 +48,7 @@ so retention is independent from the catalog rows.)
 | `admin_token_hash` | text nullable | SHA-256 del token de administrador (migración 0005). |
 | `provider_max_retries` | int | Presupuesto de reintentos por defecto por proveedor ante errores transitorios. Se puede sobrescribir por usuario y proveedor con `user_providers.max_retries`. Por defecto `1`. (migración 0018) |
 | `stream_idle_timeout_s` | float | Segundos sin recibir un fragmento antes de que el orquestador considere bloqueado un upstream en streaming. Por defecto `45.0`. (migración 0018) |
+| `request_deadline_s` | float | Segundos que una petición de chat puede pasar buscando respuesta, sumando todos los proveedores. `0` = sin límite. Por defecto `90.0`. (migración 0026) |
 | `circuit_breaker_threshold` | int | Fallos consecutivos no benignos que disparan el cortacircuitos. Por defecto `3`. (migración 0019) |
 | `circuit_breaker_window_s` | int | Ventana deslizante de la racha; los fallos más antiguos se olvidan. Por defecto `300`. (migración 0019) |
 | `circuit_breaker_base_cooldown_s` | int | Primer enfriamiento tras dispararse. Por defecto `30`. (migración 0019) |
@@ -109,7 +110,8 @@ fila de configuración y permite que los operadores editen la configuración de 
 proveedor sin bloquear la ruta caliente.
 
 **Los tipos de error benignos** (`rate_limited`, `client_error`, `auth`,
-`quota_exhausted`, `model_unavailable`, `content_filtered`) actualizan
+`quota_exhausted`, `model_unavailable`, `content_filtered`,
+`deadline`) actualizan
 `last_error*` pero **no** incrementan `consecutive_failures`: no son fallos de
 salud del proveedor, sino rechazos propios de la petición. Consulta
 [rate_repo.py:`_BENIGN_ERRORS`](../backend/app/repositories/rate_repo.py).
@@ -330,6 +332,7 @@ datos sale de `FREEAI_DATABASE_URL` en tiempo de ejecución: `env.py` la lee con
        the unique partial index uq_decision_jobs_dedupe).
 0025 — decision_maps (unique per pair + version) and decision_approvals
        (state CHECK approved / suspended / revoked).
+0026 — app_config.request_deadline_s (default 90.0; 0 = no limit).
 ```
 
 ### Tablas de decisiones (0023-0025)

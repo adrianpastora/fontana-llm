@@ -48,6 +48,7 @@ class AppConfigDTO:
     enable_fallback: bool = True
     provider_max_retries: int = 1
     stream_idle_timeout_s: float = 45.0
+    request_deadline_s: float = 90.0
     circuit_breaker_threshold: int = 3
     circuit_breaker_window_s: int = 300
     circuit_breaker_base_cooldown_s: int = 30
@@ -271,6 +272,7 @@ class ConfigRepository:
             enable_fallback=row.enable_fallback,
             provider_max_retries=row.provider_max_retries,
             stream_idle_timeout_s=row.stream_idle_timeout_s,
+            request_deadline_s=row.request_deadline_s,
             circuit_breaker_threshold=row.circuit_breaker_threshold,
             circuit_breaker_window_s=row.circuit_breaker_window_s,
             circuit_breaker_base_cooldown_s=row.circuit_breaker_base_cooldown_s,

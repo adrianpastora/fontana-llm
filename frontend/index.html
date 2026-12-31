@@ -16,7 +16,7 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600;9..144,900&family=JetBrains+Mono:wght@300;400;500;700&display=swap" rel="stylesheet">
 <link rel="icon" type="image/svg+xml" href="./favicon.svg">
-<link rel="stylesheet" href="./styles.css?v=0.17.1">
+<link rel="stylesheet" href="./styles.css?v=0.18.0">
 </head>
 <body>
 
@@ -36,7 +36,7 @@
     <div class="brand-meta">
       <span class="brand-meta__line">BY&nbsp;DATANODEX</span>
       <span class="brand-meta__line">ORCHESTRATOR&nbsp;CONTROL</span>
-      <span class="brand-meta__line">v0.17.1&nbsp;//&nbsp;<span id="systemDate"></span></span>
+      <span class="brand-meta__line">v0.18.0&nbsp;//&nbsp;<span id="systemDate"></span></span>
     </div>
   </div>
 
@@ -855,7 +855,7 @@
       <code>{"detail": {"provider", "kind", "message"}}</code> where <code>kind</code> is one of
       <code>auth</code>, <code>rate_limited</code>, <code>client_error</code>, <code>server_error</code>,
       <code>network</code>, <code>parsing</code>, <code>empty_response</code>, <code>content_filtered</code>,
-      <code>unknown</code>. Branch on <code>kind</code>, not on message strings.
+      <code>deadline</code>, <code>unknown</code>. Branch on <code>kind</code>, not on message strings.
       <code>empty_response</code> and <code>content_filtered</code> normally trigger internal fallback
       and never reach the client &mdash; they only surface if every provider fails.
     </p>
@@ -946,6 +946,10 @@ freeai-code      freeai-reasoning</pre>
         with chunks mirroring OpenAI's format plus <code>provider</code> on every frame. The orchestrator
         enforces a per-chunk idle timeout (default 45 s, from <code>app_config.stream_idle_timeout_s</code>);
         a stalled upstream falls back only if no bytes were flushed yet.</p>
+
+        <p><strong>Time limit:</strong> a request may look for an answer for 90 s across all providers
+        (<code>app_config.request_deadline_s</code>, 0 = no limit), then fails with
+        <code>kind: deadline</code> (504). A stream that has started is not cut.</p>
       </article>
 
       <article class="api-card" id="ep-embed" data-group="client">
@@ -1373,8 +1377,8 @@ freeai_orchestrator_fallbacks_total{from_provider="mistral",to_provider="groq"} 
   </article>
 </template>
 
-<script src="./charts.js?v=0.17.1"></script>
-<script src="./app.js?v=0.17.1"></script>
-<script src="./decisions.js?v=0.17.1"></script>
+<script src="./charts.js?v=0.18.0"></script>
+<script src="./app.js?v=0.18.0"></script>
+<script src="./decisions.js?v=0.18.0"></script>
 </body>
 </html>
