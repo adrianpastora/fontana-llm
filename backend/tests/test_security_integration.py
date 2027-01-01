@@ -4,11 +4,14 @@ Exercises the full dependency chain: router → security dependency → DB looku
 """
 from __future__ import annotations
 
+import asyncio
+
 import pytest
 import pytest_asyncio
 from httpx import ASGITransport, AsyncClient
 
 from app.main import app
+from app.providers.base import ErrorKind, ProviderError
 from app.repositories import ClientRepository, ConfigRepository
 from app.repositories.user_repo import UserRepository
 
@@ -155,3 +158,68 @@ async def test_revoked_client_returns_401(client: AsyncClient, seeded_session, a
         },
     )
     assert resp.status_code == 401
+
+
+# ──────────── requests of one client run at the same time ────────────
+
+@pytest.mark.asyncio
+async def test_slow_request_does_not_hold_up_the_same_client(
+    client: AsyncClient, seeded_session, admin_user_id, monkeypatch,
+):
+    """Seen in production: the per-client rate check locks the client until
+    its transaction ends, and that used to be the end of the whole request."""
+    _, raw_key = await ClientRepository(seeded_session).create(
+        "test-app", user_id=admin_user_id, rpm_limit=60)
+    await seeded_session.commit()
+
+    first_started, release = asyncio.Event(), asyncio.Event()
+    calls = 0
+
+    async def chat(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            first_started.set()
+            await release.wait()
+        raise ProviderError("fake", "down", ErrorKind.SERVER_ERROR)
+
+    monkeypatch.setattr(app.state.orchestrator, "chat", chat)
+
+    def post():
+        return client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {raw_key}"},
+            json={"messages": [{"role": "user", "content": "hi"}]},
+        )
+
+    slow = asyncio.create_task(post())
+    try:
+        await asyncio.wait_for(first_started.wait(), 5)
+        await asyncio.wait_for(post(), 5)
+        assert calls == 2
+    finally:
+        release.set()
+        await asyncio.gather(slow, return_exceptions=True)
+
+
+@pytest.mark.asyncio
+async def test_failed_requests_count_towards_the_client_limit(
+    client: AsyncClient, seeded_session, admin_user_id, monkeypatch,
+):
+    _, raw_key = await ClientRepository(seeded_session).create(
+        "test-app", user_id=admin_user_id, rpm_limit=1)
+    await seeded_session.commit()
+
+    async def chat(*args, **kwargs):
+        raise ProviderError("fake", "down", ErrorKind.SERVER_ERROR)
+
+    monkeypatch.setattr(app.state.orchestrator, "chat", chat)
+    codes = []
+    for _ in range(2):
+        resp = await client.post(
+            "/v1/chat/completions",
+            headers={"Authorization": f"Bearer {raw_key}"},
+            json={"messages": [{"role": "user", "content": "hi"}]},
+        )
+        codes.append(resp.status_code)
+    assert codes[0] != 429 and codes[1] == 429

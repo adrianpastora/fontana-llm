@@ -162,6 +162,10 @@ async def require_client(
 
     rate_repo = ClientRateRepository(session)
     granted = await rate_repo.try_acquire(client.key_hash, client.rpm_limit)
+    # The check locks this client until the transaction ends, and this session
+    # stays open for the whole request: without the commit, a client's requests
+    # would run one at a time (and failed ones would not count).
+    await session.commit()
     if not granted:
         raise HTTPException(
             status_code=status.HTTP_429_TOO_MANY_REQUESTS,

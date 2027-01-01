@@ -13,6 +13,14 @@ pre-1.0 versions — follow the Unreleased section if you track `main`.
 <!-- Add entries here as they land. Categories used in this changelog:
      Added, Changed, Fixed, Security, Removed, Deprecated. -->
 
+## [0.18.1] — 2027-01-01
+
+### Fixed
+- **Requests from the same client no longer wait for each other.** The
+  per-client rate check held a lock until the whole request ended, so each
+  client's requests ran one at a time. Requests that end in an error now also
+  count towards the client's per-minute limit.
+
 ## [0.18.0] — 2026-12-31
 
 ### Added
@@ -828,7 +836,8 @@ infrastructure.
 - Drop the legacy "Sprint N shipped" changelog section from README —
   replaced with a themed Status section.
 
-[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.18.0...HEAD
+[Unreleased]: https://github.com/adrianpastora/fontana-llm/compare/v0.18.1...HEAD
+[0.18.1]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.18.1
 [0.18.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.18.0
 [0.17.1]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.17.1
 [0.17.0]: https://github.com/adrianpastora/fontana-llm/releases/tag/v0.17.0
